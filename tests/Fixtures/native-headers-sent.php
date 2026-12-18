@@ -44,6 +44,52 @@ if (str_starts_with($mode, 'raw-')) {
 $store = new NativePhpSessionStore();
 $configuration = new SessionConfiguration(name: 'GTHeadersSentProbe' . bin2hex(random_bytes(3)));
 
+if ($mode === 'handler-failure') {
+    $handler = new class implements SessionHandlerInterface {
+        public function open(string $path, string $name): bool
+        {
+            return true;
+        }
+
+        public function close(): bool
+        {
+            return true;
+        }
+
+        public function read(string $id): string|false
+        {
+            throw new RuntimeException('Injected secret storage failure.');
+        }
+
+        public function write(string $id, string $data): bool
+        {
+            return true;
+        }
+
+        public function destroy(string $id): bool
+        {
+            return true;
+        }
+
+        public function gc(int $max_lifetime): int
+        {
+            return 0;
+        }
+    };
+
+    if (!session_set_save_handler($handler, true)) {
+        exit(2);
+    }
+    try {
+        $store->start($configuration);
+    } catch (GouveaTech\Session\Exception\SessionStorageException) {
+        echo 'handler-failure-failed-closed';
+        exit(0);
+    }
+
+    exit(1);
+}
+
 if ($mode === 'start') {
     echo 'body-before-start';
     flush();

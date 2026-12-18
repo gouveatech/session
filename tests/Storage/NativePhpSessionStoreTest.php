@@ -285,6 +285,35 @@ final class NativePhpSessionStoreTest extends TestCase
         }
     }
 
+    public function testNativeStoreFailsClosedOnSessionHandlerExceptions(): void
+    {
+        $command = [
+            PHP_BINARY,
+            __DIR__ . '/../Fixtures/native-headers-sent.php',
+            'handler-failure',
+        ];
+        $pipes = [];
+        $process = proc_open(
+            $command,
+            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+            dirname(__DIR__, 2),
+            null,
+            ['bypass_shell' => true],
+        );
+        self::assertIsResource($process);
+        fclose($pipes[0]);
+        $stdout = stream_get_contents($pipes[1]);
+        $stderr = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $exitCode = proc_close($process);
+
+        self::assertSame(0, $exitCode, $stderr);
+        self::assertSame('handler-failure-failed-closed', $stdout);
+        self::assertStringNotContainsString('Injected secret storage failure', $stdout . $stderr);
+    }
+
     private function manager(): SessionManager
     {
         return new SessionManager(
