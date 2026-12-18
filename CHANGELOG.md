@@ -1,8 +1,8 @@
 # Changelog
 
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-12-18
 
-Initial public-release candidate. The package is not published yet.
+First public stable release.
 
 - Add secure native PHP session storage with strict, cookie-only session IDs.
 - Add configurable Secure, HttpOnly and SameSite cookie settings with safe defaults.
@@ -15,3 +15,6 @@ Initial public-release candidate. The package is not published yet.
 - Support the `__Secure-` and `__Host-` cookie prefixes with their required attributes.
 - Add unit, native-session and HTTP integration coverage for lifecycle, request isolation, rollback and cache policy.
 - Keep the native adapter's pre-output guard: PHP permits a raw cookie-free start after output but rejects required session name/ID/security-setting changes and ID rotation after output.
+- Protect custom-store aborts from becoming commits during automatic Core scope cleanup; require retry-safe aborts and resource release.
+- Document O6: custom-store exception chains may contain sensitive diagnostics and must not be exposed in HTTP responses or unsanitized logs.
+- Document O7: a custom store delegating to PHP's native handler cannot suppress shutdown persistence if its abort fails without aborting the native session.
