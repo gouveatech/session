@@ -260,8 +260,6 @@ final class NativePhpSessionStoreTest extends TestCase
         foreach (['start', 'regenerate'] as $mode) {
             $command = [
                 PHP_BINARY,
-                '-d',
-                'session.save_path=' . sys_get_temp_dir(),
                 __DIR__ . '/../Fixtures/native-headers-sent.php',
                 $mode,
             ];

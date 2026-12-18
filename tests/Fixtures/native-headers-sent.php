@@ -8,6 +8,10 @@ use GouveaTech\Session\Storage\NativePhpSessionStore;
 
 require dirname(__DIR__, 2) . '/vendor/autoload.php';
 
+if (ini_set('session.save_path', sys_get_temp_dir()) === false) {
+    exit(2);
+}
+
 $store = new NativePhpSessionStore();
 $configuration = new SessionConfiguration(name: 'GTHeadersSentProbe' . bin2hex(random_bytes(3)));
 
