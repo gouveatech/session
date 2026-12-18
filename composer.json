@@ -1,0 +1,72 @@
+{
+  "name": "gouveatech/session",
+  "description": "Secure PHP session lifecycle management for the GouveaTech Framework.",
+  "type": "library",
+  "license": "MIT",
+  "keywords": ["session", "security", "php", "framework", "psr-15"],
+  "homepage": "https://github.com/gouveatech/session",
+  "authors": [
+    {
+      "name": "Angelo Gouvea",
+      "homepage": "https://github.com/gouveatech"
+    }
+  ],
+  "support": {
+    "issues": "https://github.com/gouveatech/session/issues",
+    "source": "https://github.com/gouveatech/session",
+    "security": "https://github.com/gouveatech/session/security/policy"
+  },
+  "require": {
+    "php": ">=8.1 <8.6",
+    "ext-session": "*",
+    "gouveatech/core": "^0.1.0",
+    "gouveatech/security": "^0.1.0",
+    "psr/http-message": "^2.0",
+    "psr/http-server-middleware": "^1.0"
+  },
+  "require-dev": {
+    "gouveatech/http": "^0.1.0",
+    "phpstan/phpstan": "^2.1",
+    "phpunit/phpunit": "^10.5",
+    "psr/http-factory": "^1.1"
+  },
+  "autoload": {
+    "psr-4": {
+      "GouveaTech\\Session\\": "src/"
+    }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "GouveaTech\\Session\\Tests\\": "tests/"
+    }
+  },
+  "scripts": {
+    "validate-metadata": "composer validate --strict",
+    "lint": "php scripts/lint.php",
+    "test": "phpunit --configuration phpunit.xml.dist",
+    "analyse": "phpstan analyse --no-progress --memory-limit=1G",
+    "security-audit": "composer audit --locked",
+    "platform": "composer check-platform-reqs",
+    "demo": "php examples/http/demo.php",
+    "quickstart": "@demo",
+    "check": [
+      "@validate-metadata",
+      "@platform",
+      "@lint",
+      "@test",
+      "@analyse",
+      "@security-audit",
+      "@demo"
+    ]
+  },
+  "config": {
+    "sort-packages": true,
+    "allow-plugins": {},
+    "platform-check": true,
+    "platform": {
+      "php": "8.1.0"
+    }
+  },
+  "minimum-stability": "stable",
+  "prefer-stable": true
+}
