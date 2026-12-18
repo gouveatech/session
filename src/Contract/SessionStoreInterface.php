@@ -9,9 +9,12 @@ use GouveaTech\Session\Config\SessionConfiguration;
 
 /**
  * Storage for one open session. Implementations must isolate each session ID
- * and serialize changes for an ID from start() through close(). abort() must
- * discard uncommitted changes; it must never restore an identifier already
- * invalidated by regeneration or destruction.
+ * and serialize changes for an ID from start() through close(). abort() is a
+ * discard-only operation: it must never commit changes or restore an identifier
+ * invalidated by regeneration or destruction. It must release owned locks and
+ * resources, and remain safe to retry if it reports a failure. close() may
+ * commit only when no discard was requested; after a failed abort it must never
+ * turn pending changes into a commit and must release resources safely.
  */
 interface SessionStoreInterface extends DisposableInterface
 {
@@ -35,8 +38,13 @@ interface SessionStoreInterface extends DisposableInterface
 
     public function destroy(): void;
 
-    /** Discard changes without restoring an identifier invalidated by regeneration or destruction. */
+    /**
+     * Discard changes and release owned resources without restoring an identifier
+     * invalidated by regeneration or destruction. A failed call must remain safe
+     * to retry and must not make a later close() commit pending changes.
+     */
     public function abort(): void;
 
+    /** Commit only when no abort is pending; otherwise discard and release safely. */
     public function close(): void;
 }

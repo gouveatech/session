@@ -19,6 +19,7 @@ use GouveaTech\Session\Exception\SessionStateException;
 use GouveaTech\Session\Exception\SessionStorageException;
 use GouveaTech\Session\SessionManager;
 use GouveaTech\Session\Storage\NativePhpSessionStore;
+use GouveaTech\Session\Storage\SessionStoreLifecycleGuard;
 
 /** Registers a fresh session store and manager for each Core execution scope. */
 final class SessionServiceProvider implements ServiceProvider
@@ -59,7 +60,7 @@ final class SessionServiceProvider implements ServiceProvider
         $container->factory(
             SessionStoreInterface::class,
             function (): SessionStoreInterface {
-                return ($this->storeFactory)();
+                return new SessionStoreLifecycleGuard(($this->storeFactory)());
             },
             Lifetime::SCOPED,
         );

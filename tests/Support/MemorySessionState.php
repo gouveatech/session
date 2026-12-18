@@ -15,6 +15,7 @@ final class MemorySessionState
     public bool $failDestroys = false;
     public int $closeCalls = 0;
     public int $abortCalls = 0;
+    public int $openResources = 0;
 
     private int $sequence = 0;
 

@@ -13,6 +13,7 @@ use GouveaTech\Session\Exception\SessionStorageException;
 use GouveaTech\Session\Http\LazySessionManager;
 use GouveaTech\Session\SessionManager;
 use GouveaTech\Session\Storage\NativePhpSessionStore;
+use GouveaTech\Session\Storage\SessionStoreLifecycleGuard;
 use GouveaTech\Session\Tests\Support\FrozenClock;
 use PHPUnit\Framework\TestCase;
 
@@ -52,6 +53,35 @@ final class NativePhpSessionStoreTest extends TestCase
             session_save_path($this->originalSavePath);
         }
         parent::tearDown();
+    }
+
+    public function testLifecycleGuardPreservesNativeCommitAndAbortBehavior(): void
+    {
+        $configuration = new SessionConfiguration(name: $this->cookieName);
+        $guard = new SessionStoreLifecycleGuard(new NativePhpSessionStore());
+        $guard->start($configuration);
+        $sessionId = $guard->id();
+        $guard->set('message', 'persisted');
+        $guard->close();
+        $guard->close();
+
+        self::assertSame(PHP_SESSION_NONE, session_status());
+
+        $aborted = new SessionStoreLifecycleGuard(new NativePhpSessionStore());
+        $aborted->start($configuration, $sessionId);
+        $aborted->set('message', 'partial');
+        $aborted->abort();
+        $aborted->close();
+
+        self::assertSame(PHP_SESSION_NONE, session_status());
+        self::assertSame('', session_id());
+
+        $verification = new NativePhpSessionStore();
+        $verification->start($configuration, $sessionId);
+        self::assertSame('persisted', $verification->get('message'));
+        $verification->destroy();
+
+        self::assertSame(PHP_SESSION_NONE, session_status());
     }
 
     public function testNativeSessionUsesStrictCookieOnlySettingsAndRegeneratesWithoutLosingData(): void

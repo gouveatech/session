@@ -6,6 +6,8 @@ namespace GouveaTech\Session\Tests\Http;
 
 use GouveaTech\Core\Application\Application;
 use GouveaTech\Core\Container\Container;
+use GouveaTech\Core\Exception\ScopeCleanupException;
+use GouveaTech\Core\Lifecycle\WorkUnitType;
 use GouveaTech\Http\Factory\ResponseFactory;
 use GouveaTech\Http\Middleware\ErrorHandlingMiddleware;
 use GouveaTech\Http\Provider\HttpServiceProvider;
@@ -17,6 +19,7 @@ use GouveaTech\Session\Http\SessionMiddleware;
 use GouveaTech\Session\Provider\SessionServiceProvider;
 use GouveaTech\Session\SessionManager;
 use GouveaTech\Session\Support\SessionIdValidator;
+use GouveaTech\Session\Tests\Support\AbortFailingSessionStore;
 use GouveaTech\Session\Tests\Support\FrozenClock;
 use GouveaTech\Session\Tests\Support\MemorySessionState;
 use GouveaTech\Session\Tests\Support\MemorySessionStore;
@@ -27,9 +30,81 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\ServerRequestFactoryInterface;
 use Psr\Http\Server\RequestHandlerInterface;
+use RuntimeException;
 
 final class SessionMiddlewareTest extends TestCase
 {
+    public function testCoreScopeCleanupCannotCommitAfterPersistentCustomStoreAbortFailure(): void
+    {
+        $state = new MemorySessionState();
+        $configuration = new SessionConfiguration(name: 'GTAbortScopeRegression');
+        $seed = new SessionManager(new MemorySessionStore($state), $configuration, new FrozenClock(1000));
+        $seed->start();
+        $sessionId = $seed->id();
+        $seed->set('count', 2);
+        $seed->close();
+        $originalSession = $state->session($sessionId);
+        $closeCallsBeforeRequest = $state->closeCalls;
+
+        $application = new Application();
+        $container = $application->container();
+        $application->registerProvider(new SessionServiceProvider(
+            $configuration,
+            static fn () => new AbortFailingSessionStore($state),
+            new FrozenClock(1000),
+        ));
+        $application->boot();
+
+        $psr17 = new Psr17Factory();
+        $request = $psr17->createServerRequest('GET', '/persistent-abort-failure')->withCookieParams([
+            $configuration->name => $sessionId,
+        ]);
+        $handlerFailure = new LogicException('handler-private-detail');
+        $handler = new class($handlerFailure) implements RequestHandlerInterface {
+            public function __construct(private readonly LogicException $failure)
+            {
+            }
+
+            public function handle(ServerRequestInterface $request): ResponseInterface
+            {
+                $session = $request->getAttribute(SessionManagerInterface::REQUEST_ATTRIBUTE);
+                if (!$session instanceof SessionManagerInterface) {
+                    throw new LogicException('The request session is unavailable.');
+                }
+                $session->set('count', 999);
+
+                throw $this->failure;
+            }
+        };
+
+        try {
+            $application->run(
+                WorkUnitType::HTTP_REQUEST,
+                static fn () => (new SessionMiddleware($container))->process($request, $handler),
+                'session-abort-failure-regression',
+            );
+            self::fail('The handler and persistent abort failures should surface at scope cleanup.');
+        } catch (ScopeCleanupException $failure) {
+            self::assertInstanceOf(SessionStorageException::class, $failure->workFailure);
+            self::assertInstanceOf(SessionStorageException::class, $failure->workFailure->getPrevious());
+            self::assertSame($handlerFailure, $failure->workFailure->getAdditionalCause());
+            self::assertCount(2, $failure->cleanupFailures);
+            self::assertInstanceOf(SessionStorageException::class, $failure->cleanupFailures[0]);
+            self::assertNull($failure->cleanupFailures[0]->getPrevious());
+            self::assertInstanceOf(SessionStorageException::class, $failure->cleanupFailures[1]);
+            self::assertInstanceOf(RuntimeException::class, $failure->cleanupFailures[1]->getPrevious());
+            self::assertSame($failure->workFailure, $failure->getPrevious());
+            self::assertStringNotContainsString('handler-private-detail', $failure->getMessage());
+        } finally {
+            $application->shutdown();
+        }
+
+        self::assertSame($originalSession, $state->session($sessionId));
+        self::assertSame(3, $state->abortCalls);
+        self::assertSame($closeCallsBeforeRequest, $state->closeCalls);
+        self::assertSame(0, $state->openResources);
+    }
+
     public function testAbortFailureRetainsHandlerFailureWithoutPersistingOrLeakingIt(): void
     {
         $state = new MemorySessionState();
