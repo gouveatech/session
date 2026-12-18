@@ -19,7 +19,11 @@ final class NativePhpSessionStore implements SessionStoreInterface
     private ?array $previousIni = null;
 
     private string|false|null $previousName = null;
+    private string|false|null $previousId = null;
+    private bool $previousSessionDefined = false;
+    private mixed $previousSessionValue = null;
     private bool $active = false;
+    private bool $discardOnClose = false;
 
     public function start(SessionConfiguration $configuration, ?string $requestedSessionId = null): void
     {
@@ -63,8 +67,27 @@ final class NativePhpSessionStore implements SessionStoreInterface
                 throw new SessionIdException('The requested session identifier could not be selected.');
             }
 
-            if (!@session_start() || session_status() !== PHP_SESSION_ACTIVE) {
-                throw new SessionStorageException('The native PHP session could not be started.');
+            $started = $this->startPhpSession();
+            $corruptPayload = $this->isCorruptSessionPayload($started['warnings']);
+            if ($started['warnings'] !== [] && !$corruptPayload) {
+                throw new SessionStorageException('The native PHP session emitted an unexpected warning.');
+            }
+            if ($corruptPayload && $started['started'] && session_status() === PHP_SESSION_ACTIVE) {
+                $_SESSION = [];
+            }
+            if (!$started['started'] || session_status() !== PHP_SESSION_ACTIVE) {
+                if (!$corruptPayload) {
+                    throw new SessionStorageException('The native PHP session could not be started.');
+                }
+
+                $_SESSION = [];
+                if (session_id('') === false) {
+                    throw new SessionStorageException('The corrupt native PHP session could not be discarded.');
+                }
+                $retry = $this->startPhpSession();
+                if (!$retry['started'] || session_status() !== PHP_SESSION_ACTIVE) {
+                    throw new SessionStorageException('The native PHP session could not be recovered safely.');
+                }
             }
             $this->active = true;
 
@@ -133,7 +156,7 @@ final class NativePhpSessionStore implements SessionStoreInterface
     {
         $this->assertActive();
         if (headers_sent()) {
-            throw new SessionStateException('The session identifier must rotate before response headers are sent.');
+            throw new SessionStateException('The session identifier must rotate before response output is sent.');
         }
 
         $oldId = session_id();
@@ -154,24 +177,68 @@ final class NativePhpSessionStore implements SessionStoreInterface
         $this->assertActive();
         $_SESSION = [];
         $destroyed = @session_destroy();
+        if (!$destroyed) {
+            $this->discardOnClose = true;
+            try {
+                $this->abort();
+            } catch (Throwable) {
+                throw new SessionStorageException('The native PHP session could not be discarded after invalidation failed.');
+            }
+
+            throw new SessionStorageException('The native PHP session could not be invalidated safely.');
+        }
+
         $this->active = false;
         $this->resetGlobals();
         $restored = $this->restoreRuntimeConfiguration();
+        if ($restored) {
+            $this->discardOnClose = false;
+        }
 
-        if (!$destroyed || !$restored) {
+        if (!$restored) {
             throw new SessionStorageException('The native PHP session could not be invalidated safely.');
         }
     }
 
+    public function abort(): void
+    {
+        if ($this->previousIni === null && !$this->active) {
+            return;
+        }
+
+        $this->discardOnClose = true;
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            if (!@session_abort() && session_status() === PHP_SESSION_ACTIVE) {
+                throw new SessionStorageException('The active native PHP session could not be aborted safely.');
+            }
+        }
+        $this->active = false;
+        $this->resetGlobals();
+        $restored = $this->restoreRuntimeConfiguration();
+
+        if (!$restored) {
+            throw new SessionStorageException('The native PHP session changes could not be discarded safely.');
+        }
+        $this->discardOnClose = false;
+    }
+
     public function close(): void
     {
+        if ($this->discardOnClose) {
+            $this->abort();
+
+            return;
+        }
         if (!$this->active) {
             return;
         }
 
         $saved = @session_write_close();
         if (!$saved && session_status() === PHP_SESSION_ACTIVE) {
-            @session_abort();
+            if (!@session_abort() && session_status() === PHP_SESSION_ACTIVE) {
+                $this->discardOnClose = true;
+                throw new SessionStorageException('The native PHP session could not be aborted after a write failure.');
+            }
         }
         $this->active = false;
         $this->resetGlobals();
@@ -204,31 +271,88 @@ final class NativePhpSessionStore implements SessionStoreInterface
             $this->previousIni[$key] = ini_get($key);
         }
         $this->previousName = session_name();
+        $this->previousId = session_id();
+        $this->previousSessionDefined = array_key_exists('_SESSION', $GLOBALS);
+        $this->previousSessionValue = $this->previousSessionDefined ? $GLOBALS['_SESSION'] : null;
+    }
+
+    /** @return array{started: bool, warnings: list<string>} */
+    private function startPhpSession(): array
+    {
+        $warnings = [];
+        set_error_handler(static function (int $severity, string $message) use (&$warnings): bool {
+            if (($severity & E_WARNING) !== 0) {
+                $warnings[] = $message;
+
+                return true;
+            }
+
+            return false;
+        });
+
+        try {
+            $started = session_start();
+        } finally {
+            restore_error_handler();
+        }
+
+        return ['started' => $started, 'warnings' => $warnings];
+    }
+
+    /** @param list<string> $warnings */
+    private function isCorruptSessionPayload(array $warnings): bool
+    {
+        $foundCorruption = false;
+        foreach ($warnings as $warning) {
+            if (str_contains($warning, 'Failed to decode session object. Session has been destroyed')) {
+                $foundCorruption = true;
+
+                continue;
+            }
+
+            return false;
+        }
+
+        return $foundCorruption;
     }
 
     private function discardAndRestore(): void
     {
-        if (session_status() === PHP_SESSION_ACTIVE) {
-            @session_destroy();
+        $this->discardOnClose = true;
+        try {
+            $this->abort();
+        } catch (Throwable) {
+            // Keep the discard marker and runtime snapshot so a later close retries abort.
         }
-        $this->active = false;
-        $this->resetGlobals();
-        $this->restoreRuntimeConfiguration();
     }
 
     private function resetGlobals(): void
     {
-        $_SESSION = [];
         if (session_status() !== PHP_SESSION_ACTIVE) {
             session_id('');
+        }
+
+        if ($this->previousSessionDefined) {
+            $GLOBALS['_SESSION'] = $this->previousSessionValue;
+        } else {
+            unset($GLOBALS['_SESSION']);
         }
     }
 
     private function restoreRuntimeConfiguration(): bool
     {
+        if ($this->previousIni === null) {
+            return true;
+        }
+
         $restored = $this->previousName !== false;
         if (is_string($this->previousName) && session_status() !== PHP_SESSION_ACTIVE) {
             $restored = @session_name($this->previousName) !== false && $restored;
+        }
+        if (is_string($this->previousId) && session_status() !== PHP_SESSION_ACTIVE) {
+            $restored = @session_id($this->previousId) !== false && $restored;
+        } elseif ($this->previousId === false) {
+            $restored = false;
         }
         foreach ($this->previousIni ?? [] as $setting => $value) {
             if ($value !== false && ini_set($setting, $value) === false) {
@@ -236,8 +360,13 @@ final class NativePhpSessionStore implements SessionStoreInterface
             }
         }
 
-        $this->previousIni = null;
-        $this->previousName = null;
+        if ($restored) {
+            $this->previousIni = null;
+            $this->previousName = null;
+            $this->previousId = null;
+            $this->previousSessionDefined = false;
+            $this->previousSessionValue = null;
+        }
         return $restored;
     }
 }

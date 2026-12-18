@@ -28,5 +28,8 @@ interface SessionManagerInterface
 
     public function invalidate(): void;
 
+    /** Discard uncommitted changes for this request while preserving completed invalidation. */
+    public function abort(): void;
+
     public function close(): void;
 }

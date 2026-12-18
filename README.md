@@ -19,7 +19,7 @@ The package requires PHP `>=8.1 <8.6` and `ext-session`. It reuses `gouveatech/c
 
 ## Quick Start
 
-Create a Core application and register the Session provider before the HTTP provider. The middleware starts a scoped session, makes it available as a PSR-7 request attribute, and adds the session cookie to the PSR response.
+Create a Core application and register the Session provider before the HTTP provider. The middleware attaches a lazy, scoped session manager as a PSR-7 request attribute. Native storage is opened only when a handler or CSRF store first uses the session; the middleware then adds its cookie to the PSR response.
 
 ```php
 require __DIR__ . '/vendor/autoload.php';
@@ -80,15 +80,40 @@ The defaults are `Secure`, `HttpOnly`, `SameSite=Lax`, host-only cookie scope, 3
 
 ## CSRF
 
-CSRF token generation remains in `gouveatech/security`. The session middleware opens the native PHP session before route middleware/handlers run, so `CsrfProtector` with `NativeSessionCsrfTokenStore` can use that session. Protect every state-changing request and keep `GET` read-only. This package does not duplicate token generation or validation.
+CSRF token generation and validation remain in `gouveatech/security`. Use `SessionCsrfTokenStore` to activate the request session lazily while reusing Security's existing native session token store:
+
+```php
+use GouveaTech\Security\Csrf\CsrfProtector;
+use GouveaTech\Session\Contract\SessionManagerInterface;
+use GouveaTech\Session\Csrf\SessionCsrfTokenStore;
+
+$session = $request->getAttribute(SessionManagerInterface::REQUEST_ATTRIBUTE);
+if (!$session instanceof SessionManagerInterface) {
+    throw new RuntimeException('Session middleware is not configured.');
+}
+
+$csrf = new CsrfProtector(new SessionCsrfTokenStore($session));
+```
+
+Protect every state-changing request and keep `GET` read-only. The adapter does not duplicate token generation or validation.
+
+## Request completion and response caching
+
+The middleware commits session changes only after the request handler succeeds. If the handler throws, the middleware aborts its uncommitted changes; calling `$session->close()` inside a handler defers the final commit until request completion. Explicit invalidation remains effective if later work fails. A custom `SessionStoreInterface` must implement `abort()` so it discards uncommitted updates and never restores an identifier already invalidated by rotation or destruction.
+
+When a request uses a session, its response receives `Cache-Control: private, no-store` and `Vary: Cookie`. Existing `Vary` fields and restrictive cache directives are retained; permissive `public`, `immutable`, positive `max-age`, and positive `s-maxage` directives are removed. A preexisting `Vary: *` is preserved. Requests that do not use a session do not create a store record or receive a session cookie or session cache policy.
 
 ## Storage and concurrency
 
 The default `NativePhpSessionStore` uses PHP's configured session handler, strict mode and PHP's per-session locking. The PSR middleware owns the native session for the request and closes it before returning. PHP native sessions use process-global runtime state; concurrent requests or Fibers in the same long-running worker cannot share this adapter safely. Use a custom `SessionStoreInterface` implementation for asynchronous or distributed runtimes.
 
-Custom stores must create unpredictable, validated identifiers; isolate data by identifier; atomically serialize updates for one identifier from `start()` to `close()`; honor the configured idle/absolute expiration; and make `destroy()` invalidate the identifier. The package cannot enumerate or revoke all sessions for one user because user identity and persistence are outside its scope. Native file cleanup depends on PHP garbage-collection settings and `session.gc_maxlifetime`; deployments sharing a save path should use compatible lifetime settings.
+Cookie names may use `__Secure-` only with `Secure=true`. The `__Host-` prefix additionally requires `Path=/` and no `Domain`. The middleware transports cookies through PSR-7 responses, but PHP still requires the native session to start and its identifier to rotate before response output has been sent. Do not echo or flush output before first session use or `regenerate()`; the normal HTTP pipeline emits the PSR response after the handler completes. If PHP reports the specific session-payload decode warning, the adapter discards the corrupt payload and starts a new empty session; other session-handler warnings and storage failures fail closed.
 
-Use the PSR request and response objects as the application boundary. Do not retain session managers after the request scope, serialize session data containing secrets, put IDs in URLs, or log session identifiers and attribute values. The native adapter clears PHP session globals when it closes.
+The manager tolerates at most 60 seconds of observed clock skew between store users. Larger future timestamps reset the session. The allowance is included when checking idle and absolute expiration, so it can expire a session early when clocks disagree but does not extend either configured lifetime. Keep node clocks synchronized in distributed deployments.
+
+Custom stores must create unpredictable, validated identifiers; isolate data by identifier; atomically serialize updates for one identifier from `start()` through `close()` or `abort()`; honor the configured idle/absolute expiration; make `abort()` discard partial changes; and make `destroy()` invalidate the identifier. The package cannot enumerate or revoke all sessions for one user because user identity and persistence are outside its scope. Native file cleanup depends on PHP garbage-collection settings and `session.gc_maxlifetime`; deployments sharing a save path should use compatible lifetime settings.
+
+Use the PSR request and response objects as the application boundary. Do not retain session managers after the request scope, serialize session data containing secrets, put IDs in URLs, or log session identifiers and attribute values. The native adapter restores the previous `$_SESSION` value and whether that global existed when the session scope began, along with the PHP session name, identifier and settings it changed.
 
 ## Development
 

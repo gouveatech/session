@@ -21,10 +21,12 @@ use Throwable;
 final class SessionManager implements SessionManagerInterface, DisposableInterface
 {
     private const METADATA_KEY = '__gouveatech_session_metadata_v1';
+    private const MAX_CLOCK_SKEW_SECONDS = 60;
 
     private bool $started = false;
     private bool $closed = false;
     private bool $invalidated = false;
+    private bool $abortRequested = false;
 
     public function __construct(
         private readonly SessionStoreInterface $store,
@@ -57,6 +59,8 @@ final class SessionManager implements SessionManagerInterface, DisposableInterfa
             }
 
             $metadata = $this->store->get(self::METADATA_KEY);
+            $clockSkewAllowance = 0;
+            $lastActivityAt = $now;
             if (!$this->store->has(self::METADATA_KEY)) {
                 if ($requestedSessionId !== null) {
                     $this->resetAndRegenerate();
@@ -68,23 +72,40 @@ final class SessionManager implements SessionManagerInterface, DisposableInterfa
                 || !is_int($metadata['last_activity_at'])
                 || $metadata['created_at'] < 0
                 || $metadata['last_activity_at'] < $metadata['created_at']
-                || $metadata['last_activity_at'] > $now
+                || $metadata['last_activity_at'] - $now > self::MAX_CLOCK_SKEW_SECONDS
+                || $metadata['created_at'] - $now > self::MAX_CLOCK_SKEW_SECONDS
+                || (array_key_exists('clock_skew_seconds', $metadata)
+                    && (!is_int($metadata['clock_skew_seconds'])
+                        || $metadata['clock_skew_seconds'] < 0
+                        || $metadata['clock_skew_seconds'] > self::MAX_CLOCK_SKEW_SECONDS))
             ) {
                 $this->resetAndRegenerate();
                 $createdAt = $now;
             } else {
                 $createdAt = $metadata['created_at'];
-                $idleExpired = ($now - $metadata['last_activity_at']) >= $this->configuration->idleTimeoutSeconds;
-                $absoluteExpired = ($now - $createdAt) >= $this->configuration->absoluteLifetimeSeconds;
+                $lastActivityAt = $metadata['last_activity_at'];
+                $clockSkewAllowance = max(
+                    $metadata['clock_skew_seconds'] ?? 0,
+                    max(0, $createdAt - $now),
+                    max(0, $lastActivityAt - $now),
+                );
+                $effectiveNow = $now > PHP_INT_MAX - $clockSkewAllowance
+                    ? PHP_INT_MAX
+                    : $now + $clockSkewAllowance;
+                $idleExpired = ($effectiveNow - $lastActivityAt) >= $this->configuration->idleTimeoutSeconds;
+                $absoluteExpired = ($effectiveNow - $createdAt) >= $this->configuration->absoluteLifetimeSeconds;
                 if ($idleExpired || $absoluteExpired) {
                     $this->resetAndRegenerate();
                     $createdAt = $now;
+                    $lastActivityAt = $now;
+                    $clockSkewAllowance = 0;
                 }
             }
 
             $this->store->set(self::METADATA_KEY, [
                 'created_at' => $createdAt,
-                'last_activity_at' => $now,
+                'last_activity_at' => max($now, $lastActivityAt),
+                'clock_skew_seconds' => $clockSkewAllowance,
             ]);
             $this->started = true;
         } catch (SessionIdException $failure) {
@@ -199,6 +220,13 @@ final class SessionManager implements SessionManagerInterface, DisposableInterfa
             $this->store->destroy();
             $this->invalidated = true;
         } catch (Throwable) {
+            $this->abortRequested = true;
+            try {
+                $this->store->abort();
+                $this->abortRequested = false;
+            } catch (Throwable) {
+                // Keep the abort pending so scope disposal retries without committing.
+            }
             throw new SessionStorageException('The session could not be invalidated.');
         } finally {
             $this->started = false;
@@ -209,6 +237,15 @@ final class SessionManager implements SessionManagerInterface, DisposableInterfa
     public function close(): void
     {
         if ($this->closed) {
+            if ($this->abortRequested) {
+                try {
+                    $this->store->abort();
+                    $this->abortRequested = false;
+                } catch (Throwable) {
+                    throw new SessionStorageException('The session changes could not be discarded safely.');
+                }
+            }
+
             return;
         }
 
@@ -218,6 +255,24 @@ final class SessionManager implements SessionManagerInterface, DisposableInterfa
             }
         } catch (Throwable) {
             throw new SessionStorageException('The session could not be closed safely.');
+        } finally {
+            $this->started = false;
+            $this->closed = true;
+        }
+    }
+
+    public function abort(): void
+    {
+        if ($this->closed && !$this->abortRequested) {
+            return;
+        }
+
+        $this->abortRequested = true;
+        try {
+            $this->store->abort();
+            $this->abortRequested = false;
+        } catch (Throwable) {
+            throw new SessionStorageException('The session changes could not be discarded safely.');
         } finally {
             $this->started = false;
             $this->closed = true;
@@ -237,14 +292,12 @@ final class SessionManager implements SessionManagerInterface, DisposableInterfa
 
     private function cleanupAfterFailure(): void
     {
+        $this->abortRequested = true;
         try {
-            if ($this->store->isActive()) {
-                $this->store->destroy();
-            } else {
-                $this->store->close();
-            }
+            $this->store->abort();
+            $this->abortRequested = false;
         } catch (Throwable) {
-            // Do not expose storage details while attempting to clean up a failed start.
+            // Never commit a failed start as a fallback for a failed abort.
         }
         $this->started = false;
         $this->closed = true;

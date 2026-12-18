@@ -21,8 +21,18 @@ final class SessionConfiguration
         public readonly int $idleTimeoutSeconds = 1800,
         public readonly int $absoluteLifetimeSeconds = 43200,
     ) {
-        if (preg_match('/\A[A-Za-z][A-Za-z0-9]{0,63}\z/D', $name) !== 1) {
+        $hostPrefix = str_starts_with($name, '__Host-');
+        $securePrefix = str_starts_with($name, '__Secure-');
+        $validName = preg_match('/\A[A-Za-z][A-Za-z0-9]{0,63}\z/D', $name) === 1
+            || preg_match('/\A__(?:Host|Secure)-[A-Za-z][A-Za-z0-9]{0,63}\z/D', $name) === 1;
+        if (!$validName) {
             throw new SessionConfigurationException('The session cookie name is invalid.');
+        }
+
+        if (($hostPrefix && (!$secure || $cookiePath !== '/' || $cookieDomain !== null))
+            || (($hostPrefix || $securePrefix) && !$secure)
+        ) {
+            throw new SessionConfigurationException('The session cookie prefix requirements are not satisfied.');
         }
 
         if ($idleTimeoutSeconds < 1

@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace GouveaTech\Session\Tests\Storage;
 
 use GouveaTech\Security\Csrf\CsrfProtector;
-use GouveaTech\Security\Csrf\NativeSessionCsrfTokenStore;
+use GouveaTech\Session\Csrf\SessionCsrfTokenStore;
 use GouveaTech\Session\Config\SessionConfiguration;
 use GouveaTech\Session\Exception\SessionIdException;
+use GouveaTech\Session\Exception\SessionStateException;
+use GouveaTech\Session\Exception\SessionStorageException;
+use GouveaTech\Session\Http\LazySessionManager;
 use GouveaTech\Session\SessionManager;
 use GouveaTech\Session\Storage\NativePhpSessionStore;
 use GouveaTech\Session\Tests\Support\FrozenClock;
@@ -116,25 +119,172 @@ final class NativePhpSessionStoreTest extends TestCase
         $next->invalidate();
     }
 
+    public function testAbortDiscardsChangesAndNeverRestoresRotatedNativeIdentifier(): void
+    {
+        $seed = $this->manager();
+        $seed->start();
+        $seed->set('value', 'committed');
+        $oldId = $seed->id();
+        $seed->close();
+
+        $failedRequest = $this->manager();
+        $failedRequest->start($oldId);
+        $failedRequest->set('value', 'partial');
+        $failedRequest->regenerate();
+        $rotatedId = $failedRequest->id();
+        $failedRequest->abort();
+
+        $reopened = $this->manager();
+        $reopened->start($oldId);
+        self::assertNotSame($oldId, $reopened->id());
+        self::assertNull($reopened->get('value'));
+        self::assertNotSame($rotatedId, $reopened->id());
+        $reopened->invalidate();
+    }
+
     public function testExistingSecurityCsrfTokensPersistInTheManagedNativeSession(): void
     {
         $manager = $this->manager();
-        $manager->start();
-        $id = $manager->id();
-        $csrf = new CsrfProtector(new NativeSessionCsrfTokenStore());
+        $lazyManager = new LazySessionManager($manager, null);
+        $csrf = new CsrfProtector(new SessionCsrfTokenStore($lazyManager));
         $token = $csrf->issueToken();
+        self::assertTrue($lazyManager->isStarted());
+        $id = $lazyManager->id();
 
         self::assertTrue($csrf->verify($token));
         self::assertFalse($csrf->verify('invalid'));
-        $manager->close();
+        $lazyManager->finishRequest();
 
         $reopened = $this->manager();
-        $reopened->start($id);
-        $sameSecurityStore = new CsrfProtector(new NativeSessionCsrfTokenStore());
+        $reopenedLazy = new LazySessionManager($reopened, $id);
+        $sameSecurityStore = new CsrfProtector(new SessionCsrfTokenStore($reopenedLazy));
         self::assertTrue($sameSecurityStore->verify($token));
         $sameSecurityStore->invalidate();
         self::assertFalse($sameSecurityStore->verify($token));
-        $reopened->invalidate();
+        $reopenedLazy->invalidate();
+        $reopenedLazy->finishRequest();
+    }
+
+    public function testCorruptNativeSessionPayloadStartsANewEmptySession(): void
+    {
+        $sessionId = 'CorruptProbe' . bin2hex(random_bytes(8));
+        session_name($this->cookieName);
+        session_id($sessionId);
+        self::assertTrue(session_start(['use_cookies' => 0, 'cache_limiter' => '']));
+        $_SESSION['old_value'] = 'must not be recovered';
+        self::assertTrue(session_write_close());
+
+        $savePath = session_save_path();
+        self::assertIsString($savePath);
+        $sessionFile = $savePath . DIRECTORY_SEPARATOR . 'sess_' . $sessionId;
+        self::assertNotFalse(file_put_contents($sessionFile, 'corrupt-session-payload'));
+
+        $manager = $this->manager();
+        $manager->start($sessionId);
+
+        self::assertNotSame($sessionId, $manager->id());
+        self::assertNull($manager->get('old_value'));
+        $manager->invalidate();
+    }
+
+    public function testCloseRestoresThePreviousSessionGlobalValue(): void
+    {
+        $previous = $GLOBALS['_SESSION'] ?? null;
+        $defined = array_key_exists('_SESSION', $GLOBALS);
+        $GLOBALS['_SESSION'] = ['host_application' => 'keep'];
+
+        try {
+            $manager = $this->manager();
+            $manager->start();
+            $manager->set('request_value', 'discard on close');
+            $manager->close();
+
+            self::assertSame(['host_application' => 'keep'], $GLOBALS['_SESSION']);
+        } finally {
+            if ($defined) {
+                $GLOBALS['_SESSION'] = $previous;
+            } else {
+                unset($GLOBALS['_SESSION']);
+            }
+        }
+    }
+
+    public function testCloseUnsetsTheSessionGlobalWhenItWasPreviouslyUndefined(): void
+    {
+        $previous = $GLOBALS['_SESSION'] ?? null;
+        $defined = array_key_exists('_SESSION', $GLOBALS);
+        unset($GLOBALS['_SESSION']);
+
+        try {
+            $manager = $this->manager();
+            $manager->start();
+            $manager->set('request_value', 'discard on close');
+            $manager->close();
+
+            self::assertFalse(array_key_exists('_SESSION', $GLOBALS));
+        } finally {
+            if ($defined) {
+                $GLOBALS['_SESSION'] = $previous;
+            } else {
+                unset($GLOBALS['_SESSION']);
+            }
+        }
+    }
+
+    public function testAbortRestoresAnUndefinedSessionGlobalExactly(): void
+    {
+        $previous = $GLOBALS['_SESSION'] ?? null;
+        $defined = array_key_exists('_SESSION', $GLOBALS);
+        unset($GLOBALS['_SESSION']);
+
+        try {
+            $manager = $this->manager();
+            $manager->start();
+            $manager->set('request_value', 'discard');
+            $manager->abort();
+
+            self::assertFalse(array_key_exists('_SESSION', $GLOBALS));
+            self::assertSame(PHP_SESSION_NONE, session_status());
+            self::assertSame('', session_id());
+        } finally {
+            if ($defined) {
+                $GLOBALS['_SESSION'] = $previous;
+            } else {
+                unset($GLOBALS['_SESSION']);
+            }
+        }
+    }
+
+    public function testNativePhpRequiresSessionStartAndRotationBeforeOutput(): void
+    {
+        foreach (['start', 'regenerate'] as $mode) {
+            $command = [
+                PHP_BINARY,
+                '-d',
+                'session.save_path=' . sys_get_temp_dir(),
+                __DIR__ . '/../Fixtures/native-headers-sent.php',
+                $mode,
+            ];
+            $pipes = [];
+            $process = proc_open(
+                $command,
+                [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                $pipes,
+                dirname(__DIR__, 2),
+                null,
+                ['bypass_shell' => true],
+            );
+            self::assertIsResource($process);
+            fclose($pipes[0]);
+            $stdout = stream_get_contents($pipes[1]);
+            $stderr = stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            $exitCode = proc_close($process);
+
+            self::assertSame(0, $exitCode, $mode . ': ' . $stderr);
+            self::assertStringContainsString('body-before-', $stdout);
+        }
     }
 
     private function manager(): SessionManager

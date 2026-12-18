@@ -2,7 +2,7 @@
 
 ## [0.1.0] - Unreleased
 
-Initial release candidate.
+Initial public-release candidate. The package is not published yet.
 
 - Add secure native PHP session storage with strict, cookie-only session IDs.
 - Add configurable Secure, HttpOnly and SameSite cookie settings with safe defaults.
@@ -10,4 +10,8 @@ Initial release candidate.
 - Add bounded scalar/array session attributes and an extensible storage contract.
 - Add Core scoped provider and PSR-15 middleware integration for GouveaTech HTTP.
 - Reuse GouveaTech Security cookie validation and CSRF session adapter; do not duplicate CSRF token logic.
-- Add unit, native-session and HTTP integration coverage for lifecycle and request isolation.
+- Open sessions lazily, abort partial changes after handler failures, and protect session responses from shared-cache storage.
+- Recover from a corrupt native payload without exposing its old attributes, preserve the exact PHP session global state, and bound clock-skew tolerance.
+- Support the `__Secure-` and `__Host-` cookie prefixes with their required attributes.
+- Add unit, native-session and HTTP integration coverage for lifecycle, request isolation, rollback and cache policy.
+- Native PHP still requires session start and ID rotation before output; the adapter keeps this guard and documents the runtime constraint.

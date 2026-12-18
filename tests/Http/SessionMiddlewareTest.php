@@ -29,7 +29,7 @@ final class SessionMiddlewareTest extends TestCase
         $state = new MemorySessionState();
         $clock = new FrozenClock(1000);
         $sessionConfiguration = new SessionConfiguration(
-            name: 'GTHttpTest' . bin2hex(random_bytes(3)),
+            name: '__Host-GTHttpTest' . bin2hex(random_bytes(3)),
             sameSite: 'Strict',
             idleTimeoutSeconds: 60,
             absoluteLifetimeSeconds: 300,
@@ -42,6 +42,28 @@ final class SessionMiddlewareTest extends TestCase
                 if (!$responses instanceof ResponseFactory) {
                     throw new LogicException('The response factory is unavailable.');
                 }
+                $router->get('/public', static fn () => $responses->text('public'));
+                $router->get('/cache', static function (ServerRequestInterface $request) use ($responses) {
+                    $session = $request->getAttribute(SessionManagerInterface::REQUEST_ATTRIBUTE);
+                    if (!$session instanceof SessionManagerInterface) {
+                        return $responses->text('session-missing', 500);
+                    }
+                    $session->set('private_view', 'personal');
+
+                    return $responses->text('personal', 200, [
+                        'Cache-Control' => 'public, private="Set-Cookie", max-age=600, s-maxage=300, immutable, no-cache="Set-Cookie", extension="a,b"',
+                        'Vary' => 'Accept-Encoding, Origin',
+                    ]);
+                });
+                $router->get('/vary-all', static function (ServerRequestInterface $request) use ($responses) {
+                    $session = $request->getAttribute(SessionManagerInterface::REQUEST_ATTRIBUTE);
+                    if (!$session instanceof SessionManagerInterface) {
+                        return $responses->text('session-missing', 500);
+                    }
+                    $session->set('private_view', 'personal');
+
+                    return $responses->text('personal', 200, ['Vary' => '*']);
+                });
                 $router->get('/', static function (ServerRequestInterface $request) use ($responses) {
                     $session = $request->getAttribute(SessionManagerInterface::REQUEST_ATTRIBUTE);
                     if (!$session instanceof SessionManagerInterface) {
@@ -52,6 +74,35 @@ final class SessionMiddlewareTest extends TestCase
                     $session->set('count', $count);
 
                     return $responses->text((string) $count);
+                });
+                $router->get('/close', static function (ServerRequestInterface $request) use ($responses) {
+                    $session = $request->getAttribute(SessionManagerInterface::REQUEST_ATTRIBUTE);
+                    if (!$session instanceof SessionManagerInterface) {
+                        return $responses->text('session-missing', 500);
+                    }
+                    $session->set('close_marker', 'saved');
+                    $session->regenerate();
+                    $session->close();
+
+                    return $responses->text('closed');
+                });
+                $router->get('/fault', static function (ServerRequestInterface $request) use ($responses) {
+                    $session = $request->getAttribute(SessionManagerInterface::REQUEST_ATTRIBUTE);
+                    if (!$session instanceof SessionManagerInterface) {
+                        return $responses->text('session-missing', 500);
+                    }
+                    $session->set('count', 999);
+                    throw new LogicException('Injected handler failure.');
+                });
+                $router->get('/close-fault', static function (ServerRequestInterface $request) use ($responses) {
+                    $session = $request->getAttribute(SessionManagerInterface::REQUEST_ATTRIBUTE);
+                    if (!$session instanceof SessionManagerInterface) {
+                        return $responses->text('session-missing', 500);
+                    }
+                    $session->set('count', 998);
+                    $session->close();
+
+                    throw new LogicException('Injected failure after requested close.');
                 });
                 $router->post('/logout', static function (ServerRequestInterface $request) use ($responses) {
                     $session = $request->getAttribute(SessionManagerInterface::REQUEST_ATTRIBUTE);
@@ -78,6 +129,31 @@ final class SessionMiddlewareTest extends TestCase
             if (!$requests instanceof ServerRequestFactoryInterface) {
                 throw new LogicException('The request factory is unavailable.');
             }
+
+            $public = $http->kernel()->handle($requests->createServerRequest('GET', '/public'));
+            self::assertSame('public', (string) $public->getBody());
+            self::assertSame([], $state->sessions);
+            self::assertSame([], $public->getHeader('Set-Cookie'));
+
+            $cacheResponse = $http->kernel()->handle($requests->createServerRequest('GET', '/cache'));
+            $cacheControl = implode(', ', $cacheResponse->getHeader('Cache-Control'));
+            self::assertStringContainsString('private', $cacheControl);
+            self::assertStringContainsString('no-store', $cacheControl);
+            self::assertMatchesRegularExpression('/(?:\\A|,\\s*)private(?:,|\\z)/i', $cacheControl);
+            self::assertStringContainsString('no-cache="Set-Cookie"', $cacheControl);
+            self::assertStringContainsString('extension="a,b"', $cacheControl);
+            self::assertStringNotContainsString('public', $cacheControl);
+            self::assertStringNotContainsString('max-age=600', $cacheControl);
+            self::assertStringNotContainsString('s-maxage=300', $cacheControl);
+            self::assertStringNotContainsString('immutable', $cacheControl);
+            $vary = implode(', ', $cacheResponse->getHeader('Vary'));
+            self::assertStringContainsString('Accept-Encoding', $vary);
+            self::assertStringContainsString('Origin', $vary);
+            self::assertStringContainsString('Cookie', $vary);
+
+            $varyAll = $http->kernel()->handle($requests->createServerRequest('GET', '/vary-all'));
+            self::assertSame(['*'], $varyAll->getHeader('Vary'));
+
             $first = $http->kernel()->handle($requests->createServerRequest('GET', '/'));
             self::assertSame('1', (string) $first->getBody());
             $setCookie = $first->getHeader('Set-Cookie');
@@ -85,6 +161,8 @@ final class SessionMiddlewareTest extends TestCase
             self::assertStringContainsString('; Secure', $setCookie[0]);
             self::assertStringContainsString('; HttpOnly', $setCookie[0]);
             self::assertStringContainsString('; SameSite=Strict', $setCookie[0]);
+            self::assertStringContainsString('; Path=/', $setCookie[0]);
+            self::assertStringNotContainsString('; Domain=', $setCookie[0]);
             $matched = preg_match('/\A' . preg_quote($sessionConfiguration->name, '/') . '=([A-Za-z0-9%,-]+);/', $setCookie[0], $match);
             self::assertSame(1, $matched);
             $sessionId = SessionIdValidator::fromCookieValue($match[1]);
@@ -101,8 +179,45 @@ final class SessionMiddlewareTest extends TestCase
             $withoutCookie = $http->kernel()->handle($requests->createServerRequest('GET', '/'));
             self::assertSame('1', (string) $withoutCookie->getBody());
 
-            $logout = $http->kernel()->handle($requests->createServerRequest('POST', '/logout')->withCookieParams([
+            $failed = $http->kernel()->handle($requests->createServerRequest('GET', '/fault')->withCookieParams([
                 $sessionConfiguration->name => $sessionId,
+            ]));
+            self::assertSame(500, $failed->getStatusCode());
+            self::assertArrayHasKey($sessionId, $state->sessions);
+            $failedSession = $state->session($sessionId);
+            self::assertIsArray($failedSession);
+            self::assertSame(2, $failedSession['count'] ?? null);
+            self::assertSame([], $failed->getHeader('Set-Cookie'));
+
+            $failedAfterClose = $http->kernel()->handle($requests->createServerRequest('GET', '/close-fault')->withCookieParams([
+                $sessionConfiguration->name => $sessionId,
+            ]));
+            self::assertSame(500, $failedAfterClose->getStatusCode());
+            $stillOriginal = $state->session($sessionId);
+            self::assertIsArray($stillOriginal);
+            self::assertSame(2, $stillOriginal['count'] ?? null);
+            self::assertArrayNotHasKey('close_marker', $stillOriginal);
+            self::assertSame([], $failedAfterClose->getHeader('Set-Cookie'));
+
+            $closed = $http->kernel()->handle($requests->createServerRequest('GET', '/close')->withCookieParams([
+                $sessionConfiguration->name => $sessionId,
+            ]));
+            self::assertSame(200, $closed->getStatusCode());
+            self::assertSame('closed', (string) $closed->getBody());
+            $closedCookie = $closed->getHeader('Set-Cookie')[0] ?? '';
+            self::assertNotSame('', $closedCookie);
+            $matchedClosedCookie = preg_match('/\A' . preg_quote($sessionConfiguration->name, '/') . '=([A-Za-z0-9%,-]+);/', $closedCookie, $closedMatch);
+            self::assertSame(1, $matchedClosedCookie);
+            $rotatedId = SessionIdValidator::fromCookieValue($closedMatch[1]);
+            if ($rotatedId === null) {
+                self::fail('The closed session cookie did not contain a valid identifier.');
+            }
+            self::assertNotSame($sessionId, $rotatedId);
+            self::assertArrayHasKey($rotatedId, $state->sessions);
+            self::assertArrayNotHasKey($sessionId, $state->sessions);
+
+            $logout = $http->kernel()->handle($requests->createServerRequest('POST', '/logout')->withCookieParams([
+                $sessionConfiguration->name => $rotatedId,
             ]));
             self::assertSame('signed-out', (string) $logout->getBody());
             self::assertCount(2, $logout->getHeader('Set-Cookie'));

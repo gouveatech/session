@@ -13,6 +13,11 @@ final class MemorySessionStore implements SessionStoreInterface
 {
     private bool $active = false;
     private ?string $currentId = null;
+    private ?string $originalId = null;
+    /** @var array<string, mixed>|null */
+    private ?array $originalData = null;
+    private bool $startedWithExistingId = false;
+    private bool $rotated = false;
 
     public function __construct(private readonly MemorySessionState $state)
     {
@@ -27,12 +32,17 @@ final class MemorySessionStore implements SessionStoreInterface
             throw new SessionStateException('The requested memory session identifier is invalid.');
         }
 
-        if ($requestedSessionId !== null && isset($this->state->sessions[$requestedSessionId])) {
+        $this->startedWithExistingId = $requestedSessionId !== null
+            && isset($this->state->sessions[$requestedSessionId]);
+        if ($this->startedWithExistingId) {
             $this->currentId = $requestedSessionId;
         } else {
             $this->currentId = $this->state->nextId();
         }
         $this->state->sessions[$this->currentId] ??= [];
+        $this->originalId = $this->currentId;
+        $this->originalData = $this->state->sessions[$this->currentId];
+        $this->rotated = false;
         $this->active = true;
     }
 
@@ -51,6 +61,7 @@ final class MemorySessionStore implements SessionStoreInterface
     public function has(string $key): bool
     {
         $this->assertActive();
+        $this->assertReadable();
 
         return array_key_exists($key, $this->sessionData());
     }
@@ -58,6 +69,7 @@ final class MemorySessionStore implements SessionStoreInterface
     public function get(string $key): mixed
     {
         $this->assertActive();
+        $this->assertReadable();
 
         return $this->sessionData()[$key] ?? null;
     }
@@ -88,20 +100,54 @@ final class MemorySessionStore implements SessionStoreInterface
         $this->state->sessions[$newId] = $this->state->sessions[$oldId];
         unset($this->state->sessions[$oldId]);
         $this->currentId = $newId;
+        $this->rotated = true;
     }
 
     public function destroy(): void
     {
         $this->assertActive();
+        if ($this->state->failDestroys) {
+            throw new \RuntimeException('Injected memory-store destroy failure.');
+        }
         unset($this->state->sessions[(string) $this->currentId]);
         $this->active = false;
         $this->currentId = null;
+        $this->resetTransaction();
     }
 
     public function close(): void
     {
+        $this->state->closeCalls++;
         $this->active = false;
         $this->currentId = null;
+        $this->resetTransaction();
+    }
+
+    public function abort(): void
+    {
+        $this->state->abortCalls++;
+        if ($this->state->failAborts) {
+            throw new \RuntimeException('Injected memory-store abort failure.');
+        }
+        if (!$this->active || $this->currentId === null || $this->originalId === null) {
+            $this->active = false;
+            $this->currentId = null;
+            $this->resetTransaction();
+
+            return;
+        }
+
+        if ($this->rotated) {
+            unset($this->state->sessions[$this->currentId]);
+        } elseif ($this->startedWithExistingId && $this->originalData !== null) {
+            $this->state->sessions[$this->originalId] = $this->originalData;
+        } else {
+            unset($this->state->sessions[$this->originalId]);
+        }
+
+        $this->active = false;
+        $this->currentId = null;
+        $this->resetTransaction();
     }
 
     /** @return array<string, mixed> */
@@ -115,5 +161,20 @@ final class MemorySessionStore implements SessionStoreInterface
         if (!$this->active || $this->currentId === null) {
             throw new SessionStateException('An active memory session is required.');
         }
+    }
+
+    private function assertReadable(): void
+    {
+        if ($this->state->failReads) {
+            throw new \RuntimeException('Injected memory-store read failure.');
+        }
+    }
+
+    private function resetTransaction(): void
+    {
+        $this->originalId = null;
+        $this->originalData = null;
+        $this->startedWithExistingId = false;
+        $this->rotated = false;
     }
 }

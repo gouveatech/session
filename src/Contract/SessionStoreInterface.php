@@ -9,7 +9,9 @@ use GouveaTech\Session\Config\SessionConfiguration;
 
 /**
  * Storage for one open session. Implementations must isolate each session ID
- * and serialize changes for an ID from start() through close().
+ * and serialize changes for an ID from start() through close(). abort() must
+ * discard uncommitted changes; it must never restore an identifier already
+ * invalidated by regeneration or destruction.
  */
 interface SessionStoreInterface extends DisposableInterface
 {
@@ -32,6 +34,9 @@ interface SessionStoreInterface extends DisposableInterface
     public function regenerate(): void;
 
     public function destroy(): void;
+
+    /** Discard changes without restoring an identifier invalidated by regeneration or destruction. */
+    public function abort(): void;
 
     public function close(): void;
 }
