@@ -255,9 +255,9 @@ final class NativePhpSessionStoreTest extends TestCase
         }
     }
 
-    public function testNativePhpRequiresSessionStartAndRotationBeforeOutput(): void
+    public function testNativePhpConfigurationAndRotationRequireHeadersNotSent(): void
     {
-        foreach (['start', 'regenerate'] as $mode) {
+        foreach (['start', 'regenerate', 'raw-start', 'raw-regenerate'] as $mode) {
             $command = [
                 PHP_BINARY,
                 __DIR__ . '/../Fixtures/native-headers-sent.php',

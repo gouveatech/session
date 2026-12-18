@@ -34,7 +34,7 @@ final class NativePhpSessionStore implements SessionStoreInterface
             throw new SessionStateException('A PHP session is already active in this process.');
         }
         if (headers_sent()) {
-            throw new SessionStateException('The session must start before response headers are sent.');
+            throw new SessionStateException('The PHP session must be configured before response output is sent.');
         }
         if ($requestedSessionId !== null && !SessionIdValidator::isValid($requestedSessionId)) {
             throw new SessionIdException('The requested session identifier is invalid.');

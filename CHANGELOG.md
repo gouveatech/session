@@ -14,4 +14,4 @@ Initial public-release candidate. The package is not published yet.
 - Recover from a corrupt native payload without exposing its old attributes, preserve the exact PHP session global state, and bound clock-skew tolerance.
 - Support the `__Secure-` and `__Host-` cookie prefixes with their required attributes.
 - Add unit, native-session and HTTP integration coverage for lifecycle, request isolation, rollback and cache policy.
-- Native PHP still requires session start and ID rotation before output; the adapter keeps this guard and documents the runtime constraint.
+- Keep the native adapter's pre-output guard: PHP permits a raw cookie-free start after output but rejects required session name/ID/security-setting changes and ID rotation after output.
