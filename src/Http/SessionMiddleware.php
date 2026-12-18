@@ -56,7 +56,12 @@ final class SessionMiddleware implements MiddlewareInterface
             try {
                 $session->abort();
             } catch (Throwable $abortFailure) {
-                throw new SessionStorageException('Session changes could not be discarded safely.', 0, $abortFailure);
+                throw new SessionStorageException(
+                    'Session changes could not be discarded safely.',
+                    0,
+                    $abortFailure,
+                    $failure,
+                );
             }
 
             throw $failure;

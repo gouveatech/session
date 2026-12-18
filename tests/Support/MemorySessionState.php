@@ -11,6 +11,7 @@ final class MemorySessionState
 
     public bool $failReads = false;
     public bool $failAborts = false;
+    public bool $failAbortAfterRollback = false;
     public bool $failDestroys = false;
     public int $closeCalls = 0;
     public int $abortCalls = 0;

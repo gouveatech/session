@@ -7,23 +7,106 @@ namespace GouveaTech\Session\Tests\Http;
 use GouveaTech\Core\Application\Application;
 use GouveaTech\Core\Container\Container;
 use GouveaTech\Http\Factory\ResponseFactory;
+use GouveaTech\Http\Middleware\ErrorHandlingMiddleware;
 use GouveaTech\Http\Provider\HttpServiceProvider;
 use GouveaTech\Http\Routing\Router;
 use GouveaTech\Session\Config\SessionConfiguration;
 use GouveaTech\Session\Contract\SessionManagerInterface;
+use GouveaTech\Session\Exception\SessionStorageException;
 use GouveaTech\Session\Http\SessionMiddleware;
 use GouveaTech\Session\Provider\SessionServiceProvider;
+use GouveaTech\Session\SessionManager;
 use GouveaTech\Session\Support\SessionIdValidator;
 use GouveaTech\Session\Tests\Support\FrozenClock;
 use GouveaTech\Session\Tests\Support\MemorySessionState;
 use GouveaTech\Session\Tests\Support\MemorySessionStore;
 use LogicException;
+use Nyholm\Psr7\Factory\Psr17Factory;
 use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\ServerRequestFactoryInterface;
+use Psr\Http\Server\RequestHandlerInterface;
 
 final class SessionMiddlewareTest extends TestCase
 {
+    public function testAbortFailureRetainsHandlerFailureWithoutPersistingOrLeakingIt(): void
+    {
+        $state = new MemorySessionState();
+        $configuration = new SessionConfiguration(name: 'GTAbortRegression');
+        $seed = new SessionManager(new MemorySessionStore($state), $configuration, new FrozenClock(1000));
+        $seed->start();
+        $sessionId = $seed->id();
+        $seed->set('count', 2);
+        $seed->close();
+        $originalSession = $state->session($sessionId);
+        $closeCallsBeforeRequest = $state->closeCalls;
+        $state->failAbortAfterRollback = true;
+        $manager = new SessionManager(new MemorySessionStore($state), $configuration, new FrozenClock(1000));
+        $container = new Container();
+        $container->instance(SessionConfiguration::class, $configuration);
+        $container->instance(SessionManagerInterface::class, $manager);
+        $middleware = new SessionMiddleware($container);
+        $psr17 = new Psr17Factory();
+        $request = $psr17->createServerRequest('GET', '/abort-failure')->withCookieParams([
+            $configuration->name => $sessionId,
+        ]);
+        $handlerFailure = new LogicException('handler-secret-diagnostic');
+        $handler = new class($handlerFailure) implements RequestHandlerInterface {
+            public function __construct(private readonly LogicException $failure)
+            {
+            }
+
+            public function handle(ServerRequestInterface $request): ResponseInterface
+            {
+                $session = $request->getAttribute(SessionManagerInterface::REQUEST_ATTRIBUTE);
+                if (!$session instanceof SessionManagerInterface) {
+                    throw new LogicException('The request session is unavailable.');
+                }
+                $session->set('count', 999);
+
+                throw $this->failure;
+            }
+        };
+
+        try {
+            $middleware->process($request, $handler);
+            self::fail('The combined handler and abort failure should be propagated.');
+        } catch (SessionStorageException $failure) {
+            self::assertSame('Session changes could not be discarded safely.', $failure->getMessage());
+            self::assertInstanceOf(SessionStorageException::class, $failure->getPrevious());
+            self::assertSame($handlerFailure, $failure->getAdditionalCause());
+            self::assertStringNotContainsString('handler-secret-diagnostic', $failure->getMessage());
+
+            $errors = new ErrorHandlingMiddleware(new ResponseFactory($psr17, $psr17));
+            $errorHandler = new class($failure) implements RequestHandlerInterface {
+                public function __construct(private readonly SessionStorageException $failure)
+                {
+                }
+
+                public function handle(ServerRequestInterface $request): ResponseInterface
+                {
+                    throw $this->failure;
+                }
+            };
+            $response = $errors->process($request, $errorHandler);
+
+            self::assertSame(500, $response->getStatusCode());
+            self::assertSame('Internal Server Error', (string) $response->getBody());
+            self::assertStringNotContainsString('handler-secret-diagnostic', (string) $response->getBody());
+            self::assertStringNotContainsString('abort failure after rollback', (string) $response->getBody());
+
+            $debugResponse = (new ErrorHandlingMiddleware(new ResponseFactory($psr17, $psr17), true))
+                ->process($request, $errorHandler);
+            self::assertSame('Session changes could not be discarded safely.', (string) $debugResponse->getBody());
+            self::assertStringNotContainsString('handler-secret-diagnostic', (string) $debugResponse->getBody());
+        }
+
+        self::assertSame($originalSession, $state->session($sessionId));
+        self::assertSame(1, $state->abortCalls);
+        self::assertSame($closeCallsBeforeRequest, $state->closeCalls);
+    }
+
     public function testHttpRequestsReceiveScopedSessionsAndCookieHeaders(): void
     {
         $state = new MemorySessionState();

@@ -148,6 +148,9 @@ final class MemorySessionStore implements SessionStoreInterface
         $this->active = false;
         $this->currentId = null;
         $this->resetTransaction();
+        if ($this->state->failAbortAfterRollback) {
+            throw new \RuntimeException('Injected memory-store abort failure after rollback.');
+        }
     }
 
     /** @return array<string, mixed> */
