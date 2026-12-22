@@ -42,18 +42,18 @@ Lock and data live in the same record. A separate lock (for example the Cache pa
 |---|---|---|
 | `lock` | Take the lease and read payload and version | record live, version ≥ 1, no live lease held by another owner |
 | `create` | Insert a new record locked by the owner | key absent |
-| `renew` | Extend the lease | caller still owns the lock |
-| `write` | Store payload, version + 1, new expiry, clear the lock | caller owns the lock and version unchanged |
+| `renew` | Extend the lease | caller owns an unexpired lease |
+| `write` | Store payload, version + 1, new expiry, clear the lock | caller owns an unexpired lease and version unchanged |
 | `release` | Clear the lock (delete if never written) | caller owns the lock |
 | `delete` | Remove the record | none (authoritative) |
 | `collectGarbage` | Delete expired, unlocked records in batches | `expires_at` passed and no live lease |
 
-The PDO `lock` is an `UPDATE ... WHERE` with the condition above. When it affects no row, the backend reads the row to tell busy from missing, and retries the update if the row turned out to be free (another request released it between the two statements). Without that retry a concurrent release could make a live session look missing and replace it with an empty one; the regression test `PdoLockRaceTest` and the multi-process increment test cover it.
+The PDO `lock` is an `UPDATE ... WHERE` with the condition above. When it affects no row, the backend reads the row to tell busy from missing, and retries the update if the row turned out to be free (another request released it between the two statements). If the update succeeds but the owner loses the lease before the payload read, the backend rechecks the record and reports a live record as busy instead of missing. These checks prevent a race from silently replacing a live session with an empty one; `PdoLockRaceTest` covers both interleavings.
 
 ## Request lifecycle
 
 1. `start()` resolves the namespace. If the requested identifier is well formed, it tries `lock` on its key, polling every `retryIntervalMilliseconds` up to `lockWaitMilliseconds`; `Busy` past the deadline raises `SessionLockTimeoutException`. `Missing`, an undecodable payload, or a malformed identifier leads to `create` with a fresh identifier.
-2. Reads and writes act on the in-memory attributes. Every use renews the lease once half of it has elapsed; a failed renewal (lock taken over) raises `SessionConflictException` and marks the changes for discard.
+2. Reads and writes act on the in-memory attributes. A session operation renews the lease once half of it has elapsed; no background heartbeat runs during handler work. If the lease expires before another session operation or the final write, renewal or commit fails closed with `SessionConflictException`, even before takeover, and pending changes are discarded. Configure the lease for expected blocking work.
 3. `regenerate()` creates the new record locked by the same owner, then deletes the old one.
 4. `close()` encodes and performs the fenced `write`. A refused write raises `SessionConflictException`; the changes are discarded.
 5. `abort()` releases the lock without writing. `destroy()` deletes the record.

@@ -42,8 +42,8 @@ return 1
 LUA;
 
     private const RENEW = <<<'LUA'
-local v = redis.call('HMGET', KEYS[1], 'lock_owner', 'expires_at')
-if v[1] ~= ARGV[1] then return 0 end
+local v = redis.call('HMGET', KEYS[1], 'lock_owner', 'expires_at', 'lock_expires_at')
+if v[1] ~= ARGV[1] or (tonumber(v[3]) or 0) <= tonumber(ARGV[3]) then return 0 end
 redis.call('HSET', KEYS[1], 'lock_expires_at', ARGV[2])
 local ttl = math.max(tonumber(v[2]) or 0, tonumber(ARGV[2])) - tonumber(ARGV[3])
 if ttl > 0 then redis.call('PEXPIRE', KEYS[1], string.format('%.0f', ttl)) end
@@ -51,10 +51,10 @@ return 1
 LUA;
 
     private const WRITE = <<<'LUA'
-local v = redis.call('HMGET', KEYS[1], 'lock_owner', 'version')
-if v[1] ~= ARGV[1] or v[2] ~= ARGV[2] then return 0 end
+local v = redis.call('HMGET', KEYS[1], 'lock_owner', 'version', 'lock_expires_at')
+if v[1] ~= ARGV[1] or v[2] ~= ARGV[2] or (tonumber(v[3]) or 0) <= tonumber(ARGV[5]) then return 0 end
 redis.call('HSET', KEYS[1], 'payload', ARGV[3], 'version', string.format('%.0f', tonumber(v[2]) + 1), 'expires_at', ARGV[4], 'lock_owner', '', 'lock_expires_at', '0')
-redis.call('PEXPIRE', KEYS[1], ARGV[5])
+redis.call('PEXPIRE', KEYS[1], ARGV[6])
 return 1
 LUA;
 
@@ -134,6 +134,7 @@ LUA;
                 (string) $expectedVersion,
                 $payload,
                 (string) $expiresAtMilliseconds,
+                (string) $nowMilliseconds,
                 (string) self::ttl($expiresAtMilliseconds, $nowMilliseconds),
             ],
         ) === 1;

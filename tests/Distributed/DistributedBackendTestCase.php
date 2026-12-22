@@ -139,6 +139,29 @@ abstract class DistributedBackendTestCase extends TestCase
         self::assertSame(2, $final->version);
     }
 
+    public function testExpiredLeaseCannotBeRenewedOrWrittenBeforeTakeover(): void
+    {
+        [$renewKey, $now] = $this->seedRecord('renewal-seed');
+        $renewOwner = self::owner();
+        $renewBackend = $this->backend();
+        self::assertSame(LockStatus::Locked, $renewBackend->lock($renewKey, $renewOwner, $now, $now + 1000)->status);
+
+        self::assertFalse(
+            $renewBackend->renew($renewKey, $renewOwner, $now + 1000, $now + 2000),
+            'an owner cannot renew after its lease has expired, even if nobody has taken over yet',
+        );
+
+        [$writeKey, $writeNow] = $this->seedRecord('write-seed');
+        $writeOwner = self::owner();
+        $writeBackend = $this->backend();
+        self::assertSame(LockStatus::Locked, $writeBackend->lock($writeKey, $writeOwner, $writeNow, $writeNow + 1000)->status);
+
+        self::assertFalse(
+            $writeBackend->write($writeKey, $writeOwner, 1, 'expired-owner-write', $writeNow + 1000, $writeNow + 60_000),
+            'an expired owner cannot commit before a new owner acquires the lease',
+        );
+    }
+
     public function testRenewExtendsTheLeaseOfTheCurrentOwner(): void
     {
         [$key, $now] = $this->seedRecord('v1');
@@ -337,6 +360,24 @@ abstract class DistributedBackendTestCase extends TestCase
             self::assertSame('fast', $this->read($id, 'value'));
             self::assertFalse($slow->isActive());
         }
+    }
+
+    public function testExpiredLeaseCannotCommitBeforeAnotherRequestTakesItOver(): void
+    {
+        $id = $this->seedSession(['value' => 'seed']);
+        $slow = $this->store();
+        $slow->start($this->configuration, $id);
+        $slow->set('value', 'late-write');
+        $this->clock->advance(1_001);
+
+        try {
+            $slow->close();
+            self::fail('An expired lease must fail closed even if no other request has taken it over.');
+        } catch (SessionConflictException) {
+        }
+
+        self::assertSame('seed', $this->read($id, 'value'));
+        self::assertFalse($slow->isActive());
     }
 
     public function testLeaseRenewalProtectsALongRequestAndDetectsATakeover(): void

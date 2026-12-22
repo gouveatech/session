@@ -367,7 +367,7 @@ final class DistributedSessionStore implements SessionStoreInterface
         }
     }
 
-    /** Renew the lease once half of it has elapsed, and stop at once if another request took the lock over. */
+    /** Renew after half the lease only while it is still valid; expired or superseded ownership fails closed. */
     private function keepLock(): void
     {
         $now = $this->now();

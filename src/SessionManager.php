@@ -271,8 +271,8 @@ final class SessionManager implements SessionManagerInterface, DisposableInterfa
         try {
             $this->store->abort();
             $this->abortRequested = false;
-        } catch (Throwable) {
-            throw new SessionStorageException('The session changes could not be discarded safely.');
+        } catch (Throwable $failure) {
+            throw new SessionStorageException('The session changes could not be discarded safely.', 0, $failure);
         } finally {
             $this->started = false;
             $this->closed = true;

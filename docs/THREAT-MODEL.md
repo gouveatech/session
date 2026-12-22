@@ -32,7 +32,7 @@
 | T10 | SQL injection through table name or keys | Table name allowlist; positional parameters; keys are hex hashes | `DistributedValuesTest`, backend validation tests |
 | T11 | Redis key injection | Prefix allowlist; keys validated as 64-hex | `AdaptersTest` and Redis backend tests |
 | T12 | Context leakage between requests or Fibers | No static state; one store per request; owner token per request | Fiber tests, request-isolation tests |
-| T13 | Diagnostics leak secrets | Generic messages; HTTP 500 without details | `DistributedStoreFailureTest` asserts the store's message omits the backend's detail; middleware returns a generic 500 |
+| T13 | Diagnostics leak secrets | Generic messages; HTTP 500 without details; trusted exception chains retain causes | `DistributedStoreFailureTest` asserts the store's message omits the backend's detail; `SessionMiddlewareTest` checks both causes while the response remains generic |
 | T14 | CSRF tokens lost with non-native stores | `SessionCsrfTokenStore` uses the session manager | `SessionCsrfTokenStoreTest` (regression) |
 
 ## Residual risks and limitations
@@ -41,6 +41,6 @@
 - **Compromised store.** Anyone with write access to the table or Redis can forge sessions. Encryption protects payloads, not the existence of records.
 - **Same-session Fibers in one thread.** They wait for each other's lock and time out; this fails safe but is a limitation.
 - **Native store and Fibers.** PHP native sessions are process-global; do not share them between concurrent Fibers.
-- **Exception chain on double failure.** When both the handler and the store fail, `SessionManager` keeps the store failure and drops the earlier exception from the chain; diagnostics may be incomplete but never expose data.
+- **Exception chains.** When handler execution and store cleanup both fail, the middleware retains both exceptions in a trusted diagnostic chain while keeping the HTTP response generic. Do not serialize or return chained exceptions to clients; underlying exception messages may contain sensitive operational details.
 - **Stolen cookies.** A stolen identifier is valid until rotation, logout or expiry.
 - **SQLite.** Suitable for one host; a SQLite file on network storage does not give reliable locking.

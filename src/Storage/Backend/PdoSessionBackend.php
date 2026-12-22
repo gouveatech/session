@@ -66,7 +66,20 @@ final class PdoSessionBackend implements SessionBackendInterface
                     [$key, $owner],
                 );
                 if ($row === null) {
-                    return LockAttempt::missing();
+                    // Another request may have taken over after this UPDATE succeeded but before the payload
+                    // read. Distinguish a deleted/expired record from a live record whose lock was lost.
+                    $current = $this->sql->fetchOne(
+                        'SELECT version, expires_at FROM ' . $this->table . ' WHERE session_key = ?',
+                        [$key],
+                    );
+                    if ($current === null
+                        || self::integer($current['version'] ?? null) < 1
+                        || self::integer($current['expires_at'] ?? null) <= $nowMilliseconds
+                    ) {
+                        return LockAttempt::missing();
+                    }
+
+                    return LockAttempt::busy();
                 }
 
                 return LockAttempt::locked(self::decodePayload($row['payload'] ?? null), self::integer($row['version'] ?? null));
@@ -107,8 +120,9 @@ final class PdoSessionBackend implements SessionBackendInterface
     {
         $this->assertUsable();
         $renewed = $this->sql->execute(
-            'UPDATE ' . $this->table . ' SET lock_expires_at = ? WHERE session_key = ? AND lock_owner = ?',
-            [$lockExpiresAtMilliseconds, $key, $owner],
+            'UPDATE ' . $this->table . ' SET lock_expires_at = ? '
+            . 'WHERE session_key = ? AND lock_owner = ? AND lock_expires_at > ?',
+            [$lockExpiresAtMilliseconds, $key, $owner, $nowMilliseconds],
         );
         if ($renewed > 0) {
             return true;
@@ -116,8 +130,9 @@ final class PdoSessionBackend implements SessionBackendInterface
 
         // MySQL counts changed rows, not matched rows: an unchanged expiry still means the lock is owned.
         return $this->sql->fetchOne(
-            'SELECT session_key FROM ' . $this->table . ' WHERE session_key = ? AND lock_owner = ?',
-            [$key, $owner],
+            'SELECT session_key FROM ' . $this->table . ' '
+            . 'WHERE session_key = ? AND lock_owner = ? AND lock_expires_at > ?',
+            [$key, $owner, $nowMilliseconds],
         ) !== null;
     }
 
@@ -134,8 +149,8 @@ final class PdoSessionBackend implements SessionBackendInterface
         return $this->sql->execute(
             'UPDATE ' . $this->table . ' SET payload = ?, version = version + 1, expires_at = ?, '
             . 'lock_owner = NULL, lock_expires_at = NULL '
-            . 'WHERE session_key = ? AND lock_owner = ? AND version = ?',
-            [base64_encode($payload), $expiresAtMilliseconds, $key, $owner, $expectedVersion],
+            . 'WHERE session_key = ? AND lock_owner = ? AND version = ? AND lock_expires_at > ?',
+            [base64_encode($payload), $expiresAtMilliseconds, $key, $owner, $expectedVersion, $nowMilliseconds],
         ) === 1;
     }
 

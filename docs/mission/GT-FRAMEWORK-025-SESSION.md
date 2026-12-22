@@ -28,8 +28,8 @@ A candidata é **0.1.1**, não 0.2.0. A `gouveatech/authentication` 0.1.1 public
 ## Implementações
 
 - **`DistributedSessionStore`** implementa o mesmo `SessionStoreInterface`, então `SessionManager`, `SessionMiddleware` e `SessionServiceProvider` funcionam sem mudança.
-  - **Lock:** aquisição atômica com dono aleatório de 128 bits por requisição e lease (padrão de 30 s), renovado quando passa da metade. A espera é limitada (`SessionLockTimeoutException`).
-  - **Escrita:** cercada por dono e versão. Quem perdeu o lock recebe `SessionConflictException` e suas alterações são descartadas.
+  - **Lock:** aquisição atômica com dono aleatório de 128 bits por requisição e lease (padrão de 30 s), renovado em operações de sessão quando passa da metade; não há heartbeat contínuo durante o handler. A espera é limitada (`SessionLockTimeoutException`).
+  - **Escrita:** cercada por dono, lease não expirado e versão. Se a lease expira antes da próxima operação ou do commit, a requisição recebe `SessionConflictException` e suas alterações são descartadas, mesmo antes de um takeover.
   - **Identificadores:** só 64 hex minúsculos são consultados. Identificador desconhecido, expirado, malformado ou impossível de decodificar recebe um novo identificador aleatório de 256 bits.
   - **Regeneração:** cria o registro novo e apaga o antigo na hora; o identificador antigo nunca é restaurado, nem por `abort()`. A destruição é autoritativa.
 - **`PdoSessionBackend`** (MySQL, PostgreSQL, SQLite, ou DataLayer via `fromDataLayer()`):
@@ -98,7 +98,7 @@ Cada um tem teste de regressão.
 - **Store nativo:** as sessões nativas do PHP são globais ao processo e não podem ser compartilhadas entre Fibers concorrentes (limitação do PHP, já documentada na 0.1.0).
 - **Redis:** a coleta de lixo é desnecessária, porque o TTL nativo expira os registros; `collect()` retorna 0.
 - **SQLite:** vale para um único host; um arquivo SQLite em armazenamento de rede não dá lock confiável.
-- **Falha dupla:** quando o handler e o store falham juntos, o `SessionManager` encadeia a falha do store e descarta a exceção anterior. O diagnóstico fica incompleto, mas nenhum dado vaza (comportamento herdado da 0.1.0).
+- **Falha dupla:** a descrição anterior estava incorreta. Na auditoria GT-FRAMEWORK-027, uma regressão reproduziu a perda da exceção original do store em `SessionManager::abort()`. A causa do store agora é mantida como `previous`, e a falha do handler permanece como causa adicional no middleware; a resposta HTTP continua genérica. Consulte `GT-FRAMEWORK-025-SESSION-AUDIT.md`.
 - **Store comprometido:** quem escreve na tabela ou no Redis consegue forjar sessões. A criptografia protege o conteúdo, não a existência dos registros.
 - **Fora do escopo do pacote:** listar ou revogar todas as sessões de um usuário.
 

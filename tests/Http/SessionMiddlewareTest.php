@@ -150,6 +150,11 @@ final class SessionMiddlewareTest extends TestCase
         } catch (SessionStorageException $failure) {
             self::assertSame('Session changes could not be discarded safely.', $failure->getMessage());
             self::assertInstanceOf(SessionStorageException::class, $failure->getPrevious());
+            self::assertInstanceOf(\RuntimeException::class, $failure->getPrevious()->getPrevious());
+            self::assertSame(
+                'Injected memory-store abort failure after rollback.',
+                $failure->getPrevious()->getPrevious()->getMessage(),
+            );
             self::assertSame($handlerFailure, $failure->getAdditionalCause());
             self::assertStringNotContainsString('handler-secret-diagnostic', $failure->getMessage());
 
