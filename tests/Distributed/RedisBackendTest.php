@@ -48,11 +48,18 @@ final class RedisBackendTest extends DistributedBackendTestCase
         }
     }
 
+    /**
+     * A real outage: the server stops answering (CLIENT PAUSE) and the backend's client gives up after a short
+     * read timeout. A closed or never-connected phpredis client would not do: phpredis reconnects on its own,
+     * and an unconnected client connects lazily to 127.0.0.1:6379, which is the test server in CI.
+     */
     protected function unavailableBackend(): SessionBackendInterface
     {
-        // A client that never connected: phpredis reconnects on its own after close(), so a closed client
-        // would not simulate an outage.
-        return new RedisSessionBackend(new \Redis(), $this->prefix);
+        $redis = new \Redis();
+        $redis->connect($this->host(), $this->port(), 2.0, null, 0, 0.2);
+        $this->client()->rawCommand('CLIENT', 'PAUSE', '1500', 'ALL');
+
+        return new RedisSessionBackend($redis, $this->prefix);
     }
 
     public function testRecordsCarryARedisExpiryAndUnwrittenRecordsExpireWithTheirLease(): void
@@ -72,10 +79,21 @@ final class RedisBackendTest extends DistributedBackendTestCase
     private function client(): \Redis
     {
         $redis = new \Redis();
-        $host = (string) ServerEnvironment::value('GT_SESSION_REDIS_HOST');
-        BackendFactory::assertLocalHost($host);
-        $redis->connect($host, (int) (ServerEnvironment::value('GT_SESSION_REDIS_PORT') ?? '6379'), 2.0);
+        $redis->connect($this->host(), $this->port(), 2.0);
 
         return $redis;
+    }
+
+    private function host(): string
+    {
+        $host = (string) ServerEnvironment::value('GT_SESSION_REDIS_HOST');
+        BackendFactory::assertLocalHost($host);
+
+        return $host;
+    }
+
+    private function port(): int
+    {
+        return (int) (ServerEnvironment::value('GT_SESSION_REDIS_PORT') ?? '6379');
     }
 }
