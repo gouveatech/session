@@ -3,5 +3,9 @@ parameters:
     paths:
         - src
         - tests
+        - examples
+        - scripts
     treatPhpDocTypesAsCertain: true
     checkUninitializedProperties: true
+    additionalConstructors:
+        - PHPUnit\Framework\TestCase::setUp

@@ -1,9 +1,18 @@
 {
   "name": "gouveatech/session",
-  "description": "Secure PHP session lifecycle management for the GouveaTech Framework.",
+  "description": "Secure PHP session lifecycle management with native, Redis and PDO (MySQL, PostgreSQL, SQLite) storage for the GouveaTech Framework.",
   "type": "library",
   "license": "MIT",
-  "keywords": ["session", "security", "php", "framework", "psr-15"],
+  "keywords": [
+    "session",
+    "security",
+    "php",
+    "framework",
+    "psr-15",
+    "redis",
+    "pdo",
+    "distributed"
+  ],
   "homepage": "https://github.com/gouveatech/session",
   "authors": [
     {
@@ -25,10 +34,23 @@
     "psr/http-server-middleware": "^1.0"
   },
   "require-dev": {
+    "gouveatech/authentication": "^0.1.1",
+    "gouveatech/authorization": "^0.1.0",
+    "gouveatech/cache": "^0.1.0",
+    "gouveatech/datalayer": "^0.2.0",
+    "gouveatech/encryption": "^0.1.0",
     "gouveatech/http": "^0.1.0",
+    "gouveatech/multitenant": "^0.1.0",
     "phpstan/phpstan": "^2.1",
     "phpunit/phpunit": "^10.5",
     "psr/http-factory": "^1.1"
+  },
+  "suggest": {
+    "ext-pdo": "Required only by the PDO session backend (pdo_mysql, pdo_pgsql or pdo_sqlite).",
+    "ext-redis": "Required only by the Redis session backend through the bundled ext-redis adapter.",
+    "gouveatech/datalayer": "Run the PDO session backend on a DataLayer connection.",
+    "gouveatech/encryption": "Encrypt distributed session payloads with EncryptedPayloadCodec.",
+    "gouveatech/multitenant": "Isolate distributed sessions per tenant with TenantSessionNamespace."
   },
   "autoload": {
     "psr-4": {

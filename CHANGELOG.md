@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.1.1] - Unreleased (candidate)
+
+Additive release: every public contract of 0.1.0 is unchanged.
+
+### Added
+
+- `DistributedSessionStore`: distributed sessions with per-session locks (atomic acquisition, owner token, lease expiry and renewal), writes fenced by owner and version, strict 256-bit identifiers, rotation that kills the old identifier at once, authoritative destruction and bounded waits (`SessionLockTimeoutException`).
+- `PdoSessionBackend` for MySQL, PostgreSQL and SQLite over PDO or a DataLayer connection (`fromDataLayer()`), with explicit schemas (`PdoSessionSchema`), no DDL at runtime and refusal to run inside a consumer transaction.
+- `RedisSessionBackend` with one Lua script per operation on one key (cluster-safe) and native TTL; `RedisClientInterface` with an ext-redis adapter. Redis stays optional.
+- `SessionNamespace` (application and tenant isolation through namespaced SHA-256 storage keys) and `TenantSessionNamespace` for `gouveatech/multitenant`, failing closed without a tenant.
+- `SerializedPayloadCodec` and `EncryptedPayloadCodec` (`gouveatech/encryption`, payload bound to purpose, tenant, application and record key).
+- `SessionGarbageCollector`, `DistributedSessionOptions`, `MillisecondClockInterface`, `SessionConflictException`, `SessionLockTimeoutException` and `SessionCodecException`.
+- Concurrency tests with several processes against real Redis 7.4, MySQL 8.4, PostgreSQL 17 and SQLite; integration test with the published Core, HTTP, Authentication, Authorization, Multitenant, DataLayer and Encryption packages.
+- Isolated Composer consumer and minimal-installation checks; SECURITY.md, architecture, threat model and AI notes.
+
+### Fixed
+
+- `SessionCsrfTokenStore` delegated to Security's native token store, which reads `$_SESSION`, so CSRF tokens failed with any non-native store. It now stores tokens through the session manager under the same key; tokens issued by 0.1.0 stay valid.
+- Static analysis errors in `examples/http/demo.php` and `scripts/lint.php`; the HTTP example now also runs from `vendor/`.
+
 ## [0.1.0] - 2026-12-18
 
 First public stable release.

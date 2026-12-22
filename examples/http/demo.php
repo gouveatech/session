@@ -15,7 +15,14 @@ use GouveaTech\Session\Support\SessionIdValidator;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\ServerRequestFactoryInterface;
 
-require dirname(__DIR__, 2) . '/vendor/autoload.php';
+$autoload = is_file(dirname(__DIR__, 2) . '/vendor/autoload.php')
+    ? dirname(__DIR__, 2) . '/vendor/autoload.php'
+    : dirname(__DIR__, 4) . '/autoload.php';
+require $autoload;
+if (!class_exists(HttpServiceProvider::class)) {
+    fwrite(STDERR, "This example needs gouveatech/http: composer require gouveatech/http\n");
+    exit(64);
+}
 
 $demoSavePath = sys_get_temp_dir();
 if (session_status() !== PHP_SESSION_ACTIVE) {
@@ -31,6 +38,9 @@ $container = $application->container();
 $http = new HttpServiceProvider(
     configureRoutes: static function (Router $router, Container $container): void {
         $responses = $container->get(ResponseFactory::class);
+        if (!$responses instanceof ResponseFactory) {
+            throw new RuntimeException('The HTTP response factory is unavailable.');
+        }
         $router->get('/', static function (ServerRequestInterface $request) use ($responses) {
             $session = $request->getAttribute(SessionManagerInterface::REQUEST_ATTRIBUTE);
             if (!$session instanceof SessionManagerInterface) {
@@ -63,6 +73,9 @@ $application->boot();
 
 try {
     $requests = $container->get(ServerRequestFactoryInterface::class);
+    if (!$requests instanceof ServerRequestFactoryInterface) {
+        throw new RuntimeException('The PSR-17 server request factory is unavailable.');
+    }
     $first = $http->kernel()->handle($requests->createServerRequest('GET', '/'));
     $cookieHeader = $first->getHeader('Set-Cookie')[0] ?? '';
     if (preg_match('/\A' . preg_quote($configuration->name, '/') . '=([A-Za-z0-9%,-]+);/', $cookieHeader, $match) !== 1) {

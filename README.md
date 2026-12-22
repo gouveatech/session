@@ -4,12 +4,14 @@ Secure PHP session lifecycle management for the GouveaTech Framework.
 
 - PHP 8.1–8.5, Composer 2 and PSR-4.
 - Native PHP session storage with an extensible `SessionStoreInterface`.
+- Distributed sessions on Redis, MySQL, PostgreSQL and SQLite with per-session locking, fenced writes,
+  strict identifiers, namespaces per application and tenant, and optional encryption at rest.
 - Secure cookie defaults, strict session IDs and cookie-only transport.
 - Session ID regeneration, invalidation, idle expiration and absolute expiration.
 - Core scoped services and a PSR-15 middleware for the GouveaTech HTTP pipeline.
 - MIT license.
 
-Version `0.1.0` is the first public release of this package.
+Version `0.1.1` (candidate) adds distributed storage to the `0.1.0` public release without breaking its contracts. See [Migration from 0.1.0](#migration-from-010).
 
 ## Installation
 
@@ -82,7 +84,7 @@ The defaults are `Secure`, `HttpOnly`, `SameSite=Lax`, host-only cookie scope, 3
 
 ## CSRF
 
-CSRF token generation and validation remain in `gouveatech/security`. Use `SessionCsrfTokenStore` to activate the request session lazily while reusing Security's existing native session token store:
+CSRF token generation and validation remain in `gouveatech/security`. Use `SessionCsrfTokenStore` to keep CSRF tokens in the request session, whatever its store (native or distributed). It opens the session lazily and keeps the token list under the same key Security's native store uses:
 
 ```php
 use GouveaTech\Security\Csrf\CsrfProtector;
@@ -97,7 +99,7 @@ if (!$session instanceof SessionManagerInterface) {
 $csrf = new CsrfProtector(new SessionCsrfTokenStore($session));
 ```
 
-Protect every state-changing request and keep `GET` read-only. The adapter does not duplicate token generation or validation.
+Protect every state-changing request and keep `GET` read-only. The adapter does not duplicate token generation or validation. Up to `0.1.0` it delegated to Security's `NativeSessionCsrfTokenStore`, which reads `$_SESSION` and therefore failed with any store other than the native one; `0.1.1` stores the tokens through `SessionManagerInterface` instead.
 
 ## Request completion and response caching
 
@@ -107,7 +109,7 @@ When a request uses a session, its response receives `Cache-Control: private, no
 
 ## Storage and concurrency
 
-The default `NativePhpSessionStore` uses PHP's configured session handler, strict mode and PHP's per-session locking. The PSR middleware owns the native session for the request and closes it before returning. PHP native sessions use process-global runtime state; concurrent requests or Fibers in the same long-running worker cannot share this adapter safely. Use a custom `SessionStoreInterface` implementation for asynchronous or distributed runtimes.
+The default `NativePhpSessionStore` uses PHP's configured session handler, strict mode and PHP's per-session locking. The PSR middleware owns the native session for the request and closes it before returning. PHP native sessions use process-global runtime state; concurrent requests or Fibers in the same long-running worker cannot share this adapter safely. Use `DistributedSessionStore` (see [Distributed sessions](#distributed-sessions)) or another custom `SessionStoreInterface` implementation for asynchronous or distributed runtimes.
 
 Cookie names may use `__Secure-` only with `Secure=true`. The `__Host-` prefix additionally requires `Path=/` and no `Domain`. The middleware transports cookies through PSR-7 responses and the native adapter disables PHP's own cookie and cache-limiter headers. Although PHP can start a raw cookie-free session after output, this adapter must also set the session name, request identifier and security settings; PHP rejects those changes after output. It therefore starts the configured session before output and keeps the pre-output guard. PHP also refuses to rotate an identifier after output, so call `regenerate()` before emitting output. In the normal HTTP pipeline, return a PSR response and let the emitter send it after the handler completes; direct `echo` or `flush` can prevent the response cookie from being emitted. If PHP reports the specific session-payload decode warning, the adapter discards the corrupt payload and starts a new empty session; other session-handler warnings and storage failures fail closed.
 
@@ -116,6 +118,125 @@ The manager tolerates at most 60 seconds of observed clock skew between store us
 Custom stores must create unpredictable, validated identifiers; isolate data by identifier; atomically serialize updates for one identifier from `start()` through `close()` or `abort()`; honor the configured idle/absolute expiration; make `abort()` discard partial changes and release all owned locks/resources; and make `destroy()` invalidate the identifier. A failed `abort()` must remain safe to retry, and a later `close()` must discard rather than commit. The framework wraps provider-created stores with `SessionStoreLifecycleGuard`: after abort or destruction, automatic scope cleanup cannot turn a failed abort into a commit, and further reads or writes through that store are rejected. The guard relies on the custom store honoring this contract.
 
 The package cannot enumerate or revoke all sessions for one user because user identity and persistence are outside its scope. Native file cleanup depends on PHP garbage-collection settings and `session.gc_maxlifetime`; deployments sharing a save path should use compatible lifetime settings.
+
+## Distributed sessions
+
+`DistributedSessionStore` keeps sessions in a store shared by several application servers. It implements the same `SessionStoreInterface`, so `SessionManager`, `SessionMiddleware` and `SessionServiceProvider` work unchanged.
+
+| Backend | Class | Requirements |
+|---|---|---|
+| MySQL 8.x | `PdoSessionBackend` | `ext-pdo`, `pdo_mysql` |
+| PostgreSQL | `PdoSessionBackend` | `ext-pdo`, `pdo_pgsql` |
+| SQLite | `PdoSessionBackend` | `ext-pdo`, `pdo_sqlite` (one host only: a SQLite file is not shared over a network) |
+| DataLayer connection | `PdoSessionBackend::fromDataLayer()` | `gouveatech/datalayer` |
+| Redis | `RedisSessionBackend` | `ext-redis`, or any client behind `RedisClientInterface` |
+
+None of these is required: a project that uses only native sessions installs no extension or service for them.
+
+### Schema (deployment step)
+
+Create the table once, from a migration or deployment script, never during an HTTP request. The backend runs no DDL.
+
+```php
+use GouveaTech\Session\Storage\Backend\PdoSessionSchema;
+
+foreach (PdoSessionSchema::statements('mysql') as $sql) { // 'mysql', 'pgsql' or 'sqlite'
+    $pdo->exec($sql);
+}
+```
+
+The table (default `gt_sessions`, any name matching `[a-z][a-z0-9_]{0,47}`) holds one row per session: `session_key` (SHA-256 hex, primary key), `payload`, `version`, `expires_at`, `lock_owner` and `lock_expires_at`, plus an index on `expires_at` for garbage collection. The runtime account needs only `SELECT`, `INSERT`, `UPDATE` and `DELETE` on that table.
+
+### Wiring
+
+```php
+use GouveaTech\Session\Provider\SessionServiceProvider;
+use GouveaTech\Session\Storage\Backend\PdoSessionBackend;
+use GouveaTech\Session\Storage\Distributed\DistributedSessionStore;
+use GouveaTech\Session\Storage\Distributed\SessionNamespace;
+
+$backend = new PdoSessionBackend($pdo); // a dedicated connection, see below
+$application->registerProvider(new SessionServiceProvider(
+    $configuration,
+    static fn () => new DistributedSessionStore($backend, new SessionNamespace('billing-app')),
+));
+```
+
+With Redis:
+
+```php
+use GouveaTech\Session\Storage\Backend\RedisSessionBackend;
+
+$redis = new Redis();
+$redis->connect('redis.internal', 6379, 2.0);
+$backend = new RedisSessionBackend($redis, 'billing:session:');
+```
+
+Runnable examples with synthetic data: `php examples/distributed/sqlite-store.php` and, with a disposable server, `GT_SESSION_REDIS_HOST=127.0.0.1 php examples/distributed/redis-store.php`.
+
+### Concurrency model
+
+- One request owns a session from `start()` to `close()`/`abort()`. `start()` takes the record lock atomically (one conditional `UPDATE` or one Lua script); while another request holds it, the store waits up to `lockWaitMilliseconds` (default 10 s) and then throws `SessionLockTimeoutException`.
+- Every lock has an owner (a random 128-bit token per request) and a lease (`lockTtlMilliseconds`, default 30 s). A lease that is not renewed expires, so a crashed worker never blocks a session forever. The store renews the lease once half of it has elapsed, whenever the session is used.
+- `close()` writes and releases in one fenced operation: it succeeds only if the request still owns the lock and the record version is unchanged. A request whose lease expired and was taken over gets `SessionConflictException`, and its changes are discarded. A newer session is never overwritten by an older request.
+- `regenerate()` creates the new record and deletes the old one; a request still holding the old identifier can no longer write it. `destroy()` deletes the record whoever holds its lock.
+- Strict mode: only 64-character lowercase hexadecimal identifiers are looked up, and an unknown, expired, malformed or undecodable one is replaced by a fresh random identifier. The store never adopts an identifier chosen by the client.
+- Infrastructure failures raise `SessionStorageException` (or a subclass). There is no fallback to local storage.
+
+`SessionLockTimeoutException`, `SessionConflictException` and `SessionCodecException` extend `SessionException`; the middleware turns them into a generic HTTP 500 without details.
+
+### Namespaces, tenants and applications
+
+The storage key is the SHA-256 of a versioned prefix, a length-prefixed encoding of the application and tenant (`SessionNamespace::canonical()`, so no two namespaces collide) and the identifier. The same identifier therefore points to different records in different applications or tenants, and the raw identifier is never stored. Application and tenant names accept `[A-Za-z0-9._:-]{1,128}`.
+
+With `gouveatech/multitenant`, resolve the namespace from the current tenant on each request:
+
+```php
+use GouveaTech\Session\Integration\Multitenant\TenantSessionNamespace;
+
+$store = new DistributedSessionStore($backend, TenantSessionNamespace::resolver($tenantScope, 'billing-app'));
+```
+
+The resolver fails closed: without a current tenant, `start()` throws, unless you pass `allowWithoutTenant: true` for routes that are explicitly tenant-less. Tenant identifiers longer than 128 characters are hashed.
+
+### Encryption at rest
+
+```php
+use GouveaTech\Session\Storage\Codec\EncryptedPayloadCodec;
+
+$store = new DistributedSessionStore($backend, $namespace, codec: new EncryptedPayloadCodec($cipher));
+```
+
+`$cipher` is a `gouveatech/encryption` cipher (`EncryptorInterface&DecryptorInterface`). The encryption context binds each payload to the purpose `gouveatech.session`, the tenant, the application and the record key, so a payload copied into another record does not decrypt. The default codec (`SerializedPayloadCodec`) uses `unserialize()` with `allowed_classes => false` and validates every value again.
+
+### Maintenance
+
+PDO backends delete expired rows with `SessionGarbageCollector`, from a scheduled job:
+
+```php
+use GouveaTech\Session\Storage\Distributed\SessionGarbageCollector;
+
+$deleted = (new SessionGarbageCollector($backend))->collect(1000); // up to 1000 rows per call
+```
+
+Expired rows are already ignored before collection. Redis records carry a native TTL, so `collect()` returns 0 there.
+
+### Connections and transactions
+
+- Use a dedicated connection (or one outside any transaction). `PdoSessionBackend` refuses to run while the connection is inside a transaction, so it never commits, rolls back or joins the consumer's business transaction.
+- Record timestamps come from the application servers' clocks. Keep them synchronized (NTP); a server whose clock is far ahead can take over leases early.
+- One store instance serves one request. Two Fibers that open the same session in the same thread wait for each other's lock and time out; use different sessions or serialize them.
+
+### Configuration
+
+`DistributedSessionOptions`: `lockTtlMilliseconds` (100–600000, default 30000), `lockWaitMilliseconds` (0–120000, default 10000), `retryIntervalMilliseconds` (1–1000, default 25), `maxPayloadBytes` (1 KiB–16 MiB, default 256 KiB) and `expiryMarginSeconds` (0–86400, default 60). Records expire after the configured idle timeout plus the margin; `SessionManager` still enforces idle and absolute expiry on every request.
+
+## Migration from 0.1.0
+
+- No change is needed for native sessions. Every public class and method of `0.1.0` keeps its signature and behavior.
+- `SessionCsrfTokenStore` now stores tokens through the session manager. It keeps the same session key, so tokens issued by `0.1.0` stay valid after the upgrade.
+- `SystemClock` also implements the new `MillisecondClockInterface`.
+- To move to distributed sessions: create the schema (or provision Redis), pass a `DistributedSessionStore` factory to `SessionServiceProvider`, and deploy. Existing native sessions are not migrated; users sign in again.
 
 ## Store failures and diagnostic data
 
@@ -136,4 +257,8 @@ composer check
 composer demo
 ```
 
-`composer check` runs strict Composer validation, platform checks, PHP lint, PHPUnit, PHPStan, and the locked dependency audit. CI covers PHP 8.1–8.5 on Ubuntu and Windows.
+`composer check` runs strict Composer validation, platform checks, PHP lint, PHPUnit, PHPStan, and the locked dependency audit. CI covers PHP 8.1–8.5 on Ubuntu and Windows, runs the distributed tests against disposable Redis 7.4, MySQL 8.4 and PostgreSQL 17 containers (a missing server fails the run instead of skipping it), and installs the package in isolated Composer consumers with and without the optional integrations.
+
+To run the server tests locally against disposable servers, set `GT_SESSION_MYSQL_DSN`/`_USER`/`_PASSWORD`, `GT_SESSION_PGSQL_DSN`/`_USER`/`_PASSWORD` and `GT_SESSION_REDIS_HOST`/`_PORT`. Never point them at a production server: the tests create and drop their own tables and keys.
+
+More: [SECURITY.md](SECURITY.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md) and [docs/ai/README.md](docs/ai/README.md).

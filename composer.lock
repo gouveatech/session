@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "530d68089b7a36cc4f13e063f4f74774",
+    "content-hash": "b578888b3ad510b1a998beefaaa22b23",
     "packages": [
         {
             "name": "gouveatech/core",
@@ -336,6 +336,298 @@
     ],
     "packages-dev": [
         {
+            "name": "gouveatech/authentication",
+            "version": "v0.1.1",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/gouveatech/authentication.git",
+                "reference": "07cb1325df421285873ee3696f4427ee2582ca00"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/gouveatech/authentication/zipball/07cb1325df421285873ee3696f4427ee2582ca00",
+                "reference": "07cb1325df421285873ee3696f4427ee2582ca00",
+                "shasum": ""
+            },
+            "require": {
+                "gouveatech/core": "^0.1.0",
+                "gouveatech/security": "^0.1.0",
+                "gouveatech/session": "^0.1.0",
+                "php": ">=8.1 <8.6",
+                "psr/http-factory": "^1.1",
+                "psr/http-message": "^2.0",
+                "psr/http-server-middleware": "^1.0"
+            },
+            "require-dev": {
+                "gouveatech/http": "^0.1.0",
+                "phpstan/phpstan": "^2.1",
+                "phpunit/phpunit": "^10.5"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "GouveaTech\\Authentication\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Angelo Gouvea",
+                    "homepage": "https://github.com/gouveatech"
+                }
+            ],
+            "description": "Session-backed authentication and password recovery contracts for the GouveaTech PHP Framework.",
+            "homepage": "https://github.com/gouveatech/authentication",
+            "keywords": [
+                "Authentication",
+                "framework",
+                "passwords",
+                "psr-15",
+                "security",
+                "sessions"
+            ],
+            "support": {
+                "issues": "https://github.com/gouveatech/authentication/issues",
+                "security": "https://github.com/gouveatech/authentication/security/policy",
+                "source": "https://github.com/gouveatech/authentication"
+            },
+            "time": "2026-12-19T23:52:11+00:00"
+        },
+        {
+            "name": "gouveatech/authorization",
+            "version": "v0.1.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/gouveatech/authorization.git",
+                "reference": "11f29d93c99143d473e17d0188b1a8cc8f3b0044"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/gouveatech/authorization/zipball/11f29d93c99143d473e17d0188b1a8cc8f3b0044",
+                "reference": "11f29d93c99143d473e17d0188b1a8cc8f3b0044",
+                "shasum": ""
+            },
+            "require": {
+                "gouveatech/authentication": "^0.1.1",
+                "php": ">=8.1 <8.6",
+                "psr/http-factory": "^1.1",
+                "psr/http-message": "^2.0",
+                "psr/http-server-handler": "^1.0",
+                "psr/http-server-middleware": "^1.0"
+            },
+            "require-dev": {
+                "gouveatech/core": "^0.1.0",
+                "gouveatech/http": "^0.1.0",
+                "gouveatech/multitenant": "^0.1.0",
+                "phpstan/phpstan": "^2.1",
+                "phpunit/phpunit": "^10.5"
+            },
+            "suggest": {
+                "gouveatech/core": "^0.1.0 for the optional Core service-provider integration",
+                "gouveatech/multitenant": "^0.1.0 for type-safe tenant ID adapters and cross-tenant policy integration"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "GouveaTech\\Authorization\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Angelo Gouvea",
+                    "homepage": "https://github.com/gouveatech"
+                }
+            ],
+            "description": "Fail-closed authorization policies, RBAC, resource ownership and PSR-15 middleware for the GouveaTech PHP Framework.",
+            "homepage": "https://github.com/gouveatech/authorization",
+            "keywords": [
+                "Policy",
+                "authorization",
+                "permissions",
+                "psr-15",
+                "rbac",
+                "security",
+                "tenant"
+            ],
+            "support": {
+                "issues": "https://github.com/gouveatech/authorization/issues",
+                "security": "https://github.com/gouveatech/authorization/security/policy",
+                "source": "https://github.com/gouveatech/authorization"
+            },
+            "time": "2026-12-20T00:01:39+00:00"
+        },
+        {
+            "name": "gouveatech/cache",
+            "version": "v0.1.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/gouveatech/cache.git",
+                "reference": "7d13a0944d9b93f47a4311fe233a2811e1ac703a"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/gouveatech/cache/zipball/7d13a0944d9b93f47a4311fe233a2811e1ac703a",
+                "reference": "7d13a0944d9b93f47a4311fe233a2811e1ac703a",
+                "shasum": ""
+            },
+            "require": {
+                "php": ">=8.1 <8.6",
+                "psr/cache": "^3.0",
+                "psr/simple-cache": "^3.0"
+            },
+            "require-dev": {
+                "phpstan/phpstan": "^2.1",
+                "phpunit/phpunit": "^10.5"
+            },
+            "suggest": {
+                "ext-pdo": "Required only when using the PDO store or lock backend.",
+                "ext-redis": "Required only when using the Redis store or lock backend.",
+                "gouveatech/core": "Optional service-provider integration with the framework Core."
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "GouveaTech\\Cache\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Angelo Gouvea",
+                    "homepage": "https://github.com/gouveatech"
+                }
+            ],
+            "description": "PSR-6 and PSR-16 cache stores and atomic locks for the GouveaTech PHP Framework.",
+            "homepage": "https://github.com/gouveatech/cache",
+            "keywords": [
+                "cache",
+                "framework",
+                "locks",
+                "psr-16",
+                "psr-6"
+            ],
+            "support": {
+                "issues": "https://github.com/gouveatech/cache/issues",
+                "security": "https://github.com/gouveatech/cache/security/policy",
+                "source": "https://github.com/gouveatech/cache"
+            },
+            "time": "2026-12-21T16:17:48+00:00"
+        },
+        {
+            "name": "gouveatech/datalayer",
+            "version": "v0.2.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/gouveatech/datalayer.git",
+                "reference": "32162e3e808d249f09ada1f1ca658eb6b0fcc5d5"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/gouveatech/datalayer/zipball/32162e3e808d249f09ada1f1ca658eb6b0fcc5d5",
+                "reference": "32162e3e808d249f09ada1f1ca658eb6b0fcc5d5",
+                "shasum": ""
+            },
+            "require": {
+                "ext-pdo": "*",
+                "php": "^8.1"
+            },
+            "require-dev": {
+                "phpstan/phpstan": "^2.1",
+                "phpunit/phpunit": "^10.5"
+            },
+            "type": "library",
+            "extra": {
+                "branch-alias": {
+                    "dev-main": "0.2.x-dev"
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "GouveaTech\\DataLayer\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "A small, framework-independent PDO data access layer for PHP.",
+            "support": {
+                "issues": "https://github.com/gouveatech/datalayer/issues",
+                "source": "https://github.com/gouveatech/datalayer/tree/v0.2.0"
+            },
+            "time": "2026-12-21T20:35:10+00:00"
+        },
+        {
+            "name": "gouveatech/encryption",
+            "version": "v0.1.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/gouveatech/encryption.git",
+                "reference": "4fa56149e2ba85ec2b40e9f30ff6d4aa0fd52310"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/gouveatech/encryption/zipball/4fa56149e2ba85ec2b40e9f30ff6d4aa0fd52310",
+                "reference": "4fa56149e2ba85ec2b40e9f30ff6d4aa0fd52310",
+                "shasum": ""
+            },
+            "require": {
+                "ext-hash": "*",
+                "php": ">=8.1 <8.6"
+            },
+            "require-dev": {
+                "phpstan/phpstan": "^2.1",
+                "phpunit/phpunit": "^10.5"
+            },
+            "suggest": {
+                "ext-openssl": "Required only for the optional AES-256-GCM algorithm",
+                "ext-sodium": "Required for the primary algorithm, XChaCha20-Poly1305"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "GouveaTech\\Encryption\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Angelo Gouvea",
+                    "homepage": "https://github.com/gouveatech"
+                }
+            ],
+            "description": "Authenticated symmetric encryption (AEAD) with versioned envelopes, authenticated context and key rotation for the GouveaTech PHP Framework.",
+            "homepage": "https://github.com/gouveatech/encryption",
+            "keywords": [
+                "XChaCha20-Poly1305",
+                "aead",
+                "aes-256-gcm",
+                "encryption",
+                "envelope",
+                "key-rotation",
+                "security"
+            ],
+            "support": {
+                "issues": "https://github.com/gouveatech/encryption/issues",
+                "security": "https://github.com/gouveatech/encryption/security/policy",
+                "source": "https://github.com/gouveatech/encryption"
+            },
+            "time": "2026-12-20T15:13:17+00:00"
+        },
+        {
             "name": "gouveatech/http",
             "version": "v0.1.0",
             "source": {
@@ -397,6 +689,61 @@
                 "source": "https://github.com/gouveatech/http"
             },
             "time": "2026-12-17T18:55:05+00:00"
+        },
+        {
+            "name": "gouveatech/multitenant",
+            "version": "v0.1.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/gouveatech/multitenant.git",
+                "reference": "d4116449e9e3654d64ba9c050632b157e91d66b4"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/gouveatech/multitenant/zipball/d4116449e9e3654d64ba9c050632b157e91d66b4",
+                "reference": "d4116449e9e3654d64ba9c050632b157e91d66b4",
+                "shasum": ""
+            },
+            "require": {
+                "php": "^8.1"
+            },
+            "require-dev": {
+                "phpstan/phpstan": "^2.1",
+                "phpunit/phpunit": "^10.5"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "GouveaTech\\Multitenant\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Angelo Gouvêa",
+                    "homepage": "https://github.com/gouveatech"
+                }
+            ],
+            "description": "A framework-agnostic PHP library for tenant resolution, context management and isolation in multi-tenant SaaS applications, with explicit tenant boundaries and zero runtime package dependencies.",
+            "homepage": "https://github.com/gouveatech/multitenant",
+            "keywords": [
+                "composer",
+                "framework-agnostic",
+                "isolation",
+                "multitenancy",
+                "php",
+                "saas",
+                "tenant"
+            ],
+            "support": {
+                "issues": "https://github.com/gouveatech/multitenant/issues",
+                "security": "https://github.com/gouveatech/multitenant/security/policy",
+                "source": "https://github.com/gouveatech/multitenant"
+            },
+            "time": "2026-12-16T20:46:56+00:00"
         },
         {
             "name": "myclabs/deep-copy",
@@ -1256,6 +1603,55 @@
             "time": "2026-11-13T11:07:03+00:00"
         },
         {
+            "name": "psr/cache",
+            "version": "3.0.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/php-fig/cache.git",
+                "reference": "aa5030cfa5405eccfdcb1083ce040c2cb8d253bf"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/php-fig/cache/zipball/aa5030cfa5405eccfdcb1083ce040c2cb8d253bf",
+                "reference": "aa5030cfa5405eccfdcb1083ce040c2cb8d253bf",
+                "shasum": ""
+            },
+            "require": {
+                "php": ">=8.0.0"
+            },
+            "type": "library",
+            "extra": {
+                "branch-alias": {
+                    "dev-master": "1.0.x-dev"
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Psr\\Cache\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "PHP-FIG",
+                    "homepage": "https://www.php-fig.org/"
+                }
+            ],
+            "description": "Common interface for caching libraries",
+            "keywords": [
+                "cache",
+                "psr",
+                "psr-6"
+            ],
+            "support": {
+                "source": "https://github.com/php-fig/cache/tree/3.0.0"
+            },
+            "time": "2021-02-03T23:26:27+00:00"
+        },
+        {
             "name": "psr/http-factory",
             "version": "1.1.0",
             "source": {
@@ -1309,6 +1705,57 @@
                 "source": "https://github.com/php-fig/http-factory"
             },
             "time": "2024-04-15T12:06:14+00:00"
+        },
+        {
+            "name": "psr/simple-cache",
+            "version": "3.0.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/php-fig/simple-cache.git",
+                "reference": "764e0b3939f5ca87cb904f570ef9be2d78a07865"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/php-fig/simple-cache/zipball/764e0b3939f5ca87cb904f570ef9be2d78a07865",
+                "reference": "764e0b3939f5ca87cb904f570ef9be2d78a07865",
+                "shasum": ""
+            },
+            "require": {
+                "php": ">=8.0.0"
+            },
+            "type": "library",
+            "extra": {
+                "branch-alias": {
+                    "dev-master": "3.0.x-dev"
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Psr\\SimpleCache\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "PHP-FIG",
+                    "homepage": "https://www.php-fig.org/"
+                }
+            ],
+            "description": "Common interfaces for simple caching",
+            "keywords": [
+                "cache",
+                "caching",
+                "psr",
+                "psr-16",
+                "simple-cache"
+            ],
+            "support": {
+                "source": "https://github.com/php-fig/simple-cache/tree/3.0.0"
+            },
+            "time": "2021-10-29T13:26:27+00:00"
         },
         {
             "name": "sebastian/cli-parser",
