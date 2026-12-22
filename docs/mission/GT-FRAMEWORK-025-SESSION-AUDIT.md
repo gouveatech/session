@@ -3,14 +3,14 @@
 > **Retomada**
 > - Revisados os contratos e caminhos de lock, lease, namespace, codec, lifecycle, cookies e falhas; três defeitos reproduzidos e corrigidos.
 > - Código funcional final: `12b3f964befa51eaf31ab8ce37993c92666e236f`; CI desse commit: run `51140055269`, 20/20 verde.
-> - A integração final com Security será executada depois da auditoria Security, com esta referência Session fixa.
-> - Próximo passo: auditar `gouveatech/security` 0.1.1 e então executar a integração conjunta prevista na missão.
+> - Integração final passou com Security `18db30772f46005cdc966188d589096e93390fa4`, Auth 0.1.1 e Form Builder 0.1.0; Session foi fixada no SHA acima.
+> - Próximo passo: manter a referência da integração e os dois vereditos no relatório Security; CI integrada run `51147393949`, 19/19 verde.
 
 ## Veredito
 
 **SESSION 0.1.1 APROVADA NA AUDITORIA INDEPENDENTE** no SHA funcional `12b3f964befa51eaf31ab8ce37993c92666e236f`. Os três defeitos reproduzíveis encontrados foram corrigidos e cobertos por regressões. A CI final do commit passou integralmente, incluindo a suíte com serviços reais e sem skips obrigatórios.
 
-A etapa de integração final com Security permanece no fluxo sequencial da missão e será registrada após concluir a auditoria da candidata Security. A referência Session a usar nessa integração é o SHA funcional acima, não `main` mutável.
+Na integração final, a Session foi instalada do commit funcional acima, sem usar `main` mutável. Os 19 cenários de sessão, autenticação, autorização, CSRF, CORS, criptografia, tenant e links assinados passaram, junto com o quickstart público do Form Builder, nos modos padrão e classmap autoritativo.
 
 ## Escopo e referências examinadas
 
@@ -75,6 +75,15 @@ A etapa de integração final com Security permanece no fluxo sequencial da miss
 ## CI
 
 [Run 51140055269](https://github.com/gouveatech/session/actions/runs/51140055269), commit `12b3f96`: **20/20 jobs verdes**. A matriz cobre PHP 8.1–8.5 em Ubuntu e Windows, consumidores em PHP 8.1/8.5, Code Audit/git-meta e serviços Redis 7.4, MySQL 8.4 e PostgreSQL 17. Os jobs de serviços proíbem skips.
+
+O commit documental do relatório Session também passou em [run 51141211328](https://github.com/gouveatech/session/actions/runs/51141211328), **20/20 jobs verdes**. A integração Security/Session com o SHA Session fixo passou em [run 51147393949](https://github.com/gouveatech/security/actions/runs/51147393949), **19/19 jobs verdes**, PHP 8.1/8.5 em Ubuntu e Windows, incluindo Composer consumer, instalação mínima e Code Audit/git-meta.
+
+## Integração final com Security
+
+- Session candidata instalada via `git archive` do commit `12b3f964befa51eaf31ab8ce37993c92666e236f`; Security candidata instalada via `git archive` do commit funcional `18db30772f46005cdc966188d589096e93390fa4`.
+- Authentication `v0.1.1` e Form Builder `v0.1.0` vieram do Packagist por ZIP. Os source/dist de Authentication coincidem em `07cb1325df421285873ee3696f4427ee2582ca00`; os de Form Builder coincidem em `c9b90a7c702f19136037cbb941fca31944bd1074`.
+- Composer audit do consumidor integrado não encontrou advisories. O smoke passou nos 19 cenários com autoload padrão e classmap autoritativo; o quickstart público do Form Builder também passou nos dois modos.
+- Evidência remota reproduzível: [Security run 51147393949](https://github.com/gouveatech/security/actions/runs/51147393949), 19/19 verde, incluindo PHP 8.1 e 8.5 em Ubuntu e Windows com a Session pinada.
 
 ## Alterações desta auditoria
 
