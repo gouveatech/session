@@ -80,6 +80,12 @@ function installConsumer(string $root, string $label, array $extra): array
     if (!mkdir($work . DIRECTORY_SEPARATOR . 'app', 0700, true)) {
         failCheck('Could not create the consumer directory.');
     }
+    // failCheck() exits, which skips finally blocks; shutdown functions still run.
+    register_shutdown_function(static function () use ($work): void {
+        if (is_dir($work)) {
+            removeTree($work);
+        }
+    });
     $zip = $work . DIRECTORY_SEPARATOR . 'session.zip';
     [$code, $out] = runCommand(['git', 'archive', '--format=zip', '--prefix=session/', '--output=' . $zip, 'HEAD'], $root);
     if ($code !== 0 || !is_file($zip)) {

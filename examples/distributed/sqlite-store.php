@@ -40,13 +40,16 @@ if ($autoload === null) {
 require $autoload;
 
 $path = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'gt-session-example-' . bin2hex(random_bytes(6)) . '.sqlite';
-$pdo = new PDO('sqlite:' . $path, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-// Deployment step, never an HTTP request: create the table once.
-foreach (PdoSessionSchema::statements('sqlite') as $statement) {
-    $pdo->exec($statement);
-}
 
-try {
+// Everything that holds the connection lives inside this function, so the file can be deleted afterwards
+// (Windows refuses to delete a file that is still open).
+$run = static function (string $path): void {
+    $pdo = new PDO('sqlite:' . $path, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    // Deployment step, never an HTTP request: create the table once.
+    foreach (PdoSessionSchema::statements('sqlite') as $statement) {
+        $pdo->exec($statement);
+    }
+
     $backend = new PdoSessionBackend($pdo);
     $configuration = new SessionConfiguration();
     $codec = null;
@@ -116,8 +119,14 @@ try {
     $after->abort();
 
     echo 'expired records collected: ', (new SessionGarbageCollector($backend))->collect(), PHP_EOL;
+};
+
+try {
+    $run($path);
 } finally {
-    unset($pdo, $backend, $session);
     gc_collect_cycles();
-    @unlink($path);
+    if (is_file($path) && !unlink($path)) {
+        fwrite(STDERR, "The temporary database could not be deleted: {$path}\n");
+        exit(1);
+    }
 }

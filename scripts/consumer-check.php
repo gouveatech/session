@@ -59,7 +59,10 @@ $seen = $scope->run($context, static function () use ($connection, $resolver, $i
 });
 unset($connection);
 gc_collect_cycles();
-@unlink($path);
+if (!unlink($path)) {
+    echo "temporary database left behind\n";
+    exit(1);
+}
 echo $seen === 'synthetic' ? "datalayer and multitenant integration ok\n" : "integration failed\n";
 exit($seen === 'synthetic' ? 0 : 1);
 PHP);
