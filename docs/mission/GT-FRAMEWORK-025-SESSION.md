@@ -1,7 +1,7 @@
 # GT-FRAMEWORK-025 — Session 0.1.1 (candidata): sessões distribuídas
 
 > **Retomada**
-> - Feito e provado: sessões distribuídas (Redis, MySQL, PostgreSQL, SQLite e DataLayer) com lock por sessão, escrita cercada por dono e versão, identificadores estritos, namespaces por aplicação e tenant e criptografia opcional. SHA funcional `a861ce4`. CI [run 51115444495](https://github.com/gouveatech/session/actions/runs/51115444495): 20/20 jobs verdes, com Redis 7.4, MySQL 8.4 e PostgreSQL 17 reais e sem testes pulados.
+> - Feito e provado: sessões distribuídas (Redis, MySQL, PostgreSQL, SQLite e DataLayer) com lock por sessão, escrita cercada por dono e versão, identificadores estritos, namespaces por aplicação e tenant e criptografia opcional. SHA funcional `4648df5`. CI [run 51119844174](https://github.com/gouveatech/session/actions/runs/51119844174): 20/20 jobs verdes, com Redis 7.4, MySQL 8.4 e PostgreSQL 17 reais e sem testes pulados.
 > - Decisões fechadas: versão 0.1.1 aditiva, e não 0.2.0 (a Authentication 0.1.1 publicada exige `session ^0.1.0`); lock e dados no mesmo registro; nenhum DDL em runtime; nenhum fallback local.
 > - Bloqueio atual: nenhum. A candidata aguarda auditoria independente; não há tag, Release nem Packagist.
 > - Próximo passo: auditoria independente e, depois dela, a missão de release.
@@ -15,7 +15,9 @@
 | `d0732fd38fe9beef8e4cd09aced2115f0f5c38f8` | Implementação, testes, documentação, exemplos, scripts e CI |
 | `fc1d526208a6e9c27a67126ff131a03ddcb2eee4` | CI: falhas dos testes com servidores viram anotações |
 | `a9bb14a750083f4a859710f09adbc093900d5844` | Teste de pane do Redis, primeira correção (insuficiente) |
-| `a861ce42872dfd95d17ff8c97f2e6fd9d4b6e501` | Teste de pane do Redis com servidor pausado: **SHA funcional final** |
+| `a861ce42872dfd95d17ff8c97f2e6fd9d4b6e501` | Teste de pane do Redis com servidor pausado |
+| `ee3b4bf` | Primeira versão deste relatório |
+| `4648df5c48d43d61c876fcab8ab97210f06bad4e` | Limpeza de temporários no Windows (exemplo e checagens): **SHA funcional final** |
 
 Este relatório entra num commit só de documentação. `docs/mission` é `export-ignore` e não faz parte do pacote distribuído.
 
@@ -51,6 +53,8 @@ Cada um tem teste de regressão.
 3. **Erros de análise estática em `examples/http/demo.php` e `scripts/lint.php` (anteriores à missão).** Eles apareceram quando o PHPStan passou a analisar também exemplos e scripts. Corrigidos; o exemplo agora também roda a partir de `vendor/`.
 4. **Teste de pane do Redis que não simulava pane.** Um cliente phpredis fechado reconecta sozinho, e um cliente nunca conectado conecta preguiçosamente em `127.0.0.1:6379`, que é o servidor de teste da CI. **Correção:** a pane agora é real: o servidor deixa de responder (`CLIENT PAUSE`) e o cliente tem timeout de leitura de 0,2 s.
 
+5. **Arquivos SQLite temporários deixados no Windows.** O exemplo `sqlite-store.php` apagava o banco enquanto os gerenciadores de sessão ainda seguravam a conexão. O `@unlink` falhava em silêncio no Windows e o arquivo ficava no diretório temporário. Além disso, uma checagem de consumidor que falhava saía antes de remover o projeto temporário. **Correção:** a conexão vive num escopo de função, uma remoção que falha é informada, e o projeto temporário é removido em qualquer saída (`register_shutdown_function`). **Verificação:** suíte, exemplos e checagens rodados com contagem dos arquivos temporários antes e depois, sem sobras.
+
 ## Testes
 
 - **Local, PHP 8.5.13 e 8.1.25:** 257 testes e 668 asserções, OK. Os 87 pulados são os testes de MySQL, PostgreSQL e Redis (29 cada), que localmente não têm servidor, porque não crio bancos na máquina.
@@ -80,7 +84,7 @@ Cada um tem teste de regressão.
 
 ## CI final
 
-[Run 51115444495](https://github.com/gouveatech/session/actions/runs/51115444495) no commit `a861ce4`: **20/20 jobs verdes**.
+[Run 51119844174](https://github.com/gouveatech/session/actions/runs/51119844174) no commit `4648df5` (SHA funcional final): **20/20 jobs verdes**. Antes da correção de limpeza, o [run 51115444495](https://github.com/gouveatech/session/actions/runs/51115444495) no commit `a861ce4` também deu 20/20.
 
 - Qualidade em PHP 8.1, 8.2, 8.3, 8.4 e 8.5 × Ubuntu e Windows (10 jobs): `composer check` (validate, platform, lint, PHPUnit, PHPStan, audit, demo), exemplo SQLite distribuído, `git diff --check` e worktree limpa.
 - Redis 7.4 + MySQL 8.4 + PostgreSQL 17 em PHP 8.1–8.5 (5 jobs): suíte inteira sem pulos e exemplo Redis.
