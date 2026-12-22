@@ -50,10 +50,9 @@ final class RedisBackendTest extends DistributedBackendTestCase
 
     protected function unavailableBackend(): SessionBackendInterface
     {
-        $redis = $this->client();
-        $redis->close();
-
-        return new RedisSessionBackend($redis, $this->prefix);
+        // A client that never connected: phpredis reconnects on its own after close(), so a closed client
+        // would not simulate an outage.
+        return new RedisSessionBackend(new \Redis(), $this->prefix);
     }
 
     public function testRecordsCarryARedisExpiryAndUnwrittenRecordsExpireWithTheirLease(): void
