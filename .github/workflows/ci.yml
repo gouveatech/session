@@ -123,7 +123,11 @@ jobs:
         run: composer install --no-interaction --prefer-dist --no-progress
 
       - name: Full suite against real servers (no skips allowed)
-        run: php vendor/bin/phpunit --configuration phpunit.xml.dist --fail-on-skipped --fail-on-risky
+        run: php vendor/bin/phpunit --configuration phpunit.xml.dist --fail-on-skipped --fail-on-risky --log-junit junit-servers.xml
+
+      - name: Report failed tests as annotations
+        if: failure()
+        run: if [ -f junit-servers.xml ]; then php scripts/junit-annotations.php junit-servers.xml; fi
 
       - name: Run the Redis example against the service container
         run: php examples/distributed/redis-store.php
