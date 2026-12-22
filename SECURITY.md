@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Security fixes target the latest published stable release. `0.1.0` is the current stable release; `0.1.1` is a candidate under independent audit.
+Security fixes target the latest published stable release. Consumers should use the latest patch version in the `0.1.x` series; older patch releases may not receive fixes.
 
 ## Reporting a vulnerability
 

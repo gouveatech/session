@@ -69,7 +69,7 @@ The PDO `lock` is an `UPDATE ... WHERE` with the condition above. When it affect
 
 ## Design decisions
 
-- **Version 0.1.1, not 0.2.0.** The published `gouveatech/authentication` 0.1.1 requires `gouveatech/session ^0.1.0`. A 0.2.0 would split the ecosystem until Authentication is republished. All changes are additive, so a patch-level candidate keeps every consumer compatible.
+- **Version 0.1.1, not 0.2.0.** The published `gouveatech/authentication` 0.1.1 requires `gouveatech/session ^0.1.0`. A 0.2.0 would split the ecosystem until Authentication is republished. All changes are additive, so a patch-level release keeps every consumer compatible.
 - **Strict identifiers only.** Lazy session creation on an unknown identifier would let an attacker fix the identifier.
 - **Native TTL in Redis.** Records expire by themselves; garbage collection is a no-op there.
 - **Single key per session in Redis.** Each script touches one key, so it works on Redis Cluster without hash tags.

@@ -1,0 +1,67 @@
+name: Stable release
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'v0.1.1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the commit that passed CI
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+
+      - name: Verify the annotated release tag and CI commit
+        env:
+          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          release_tag='v0.1.1'
+          git fetch origin "refs/tags/${release_tag}:refs/tags/${release_tag}"
+          test "$(git cat-file -t "refs/tags/${release_tag}")" = tag
+          test "$(git rev-parse "${release_tag}^{commit}")" = "$RELEASE_SHA"
+
+      - name: Build the distribution archive and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive='gouveatech-session-v0.1.1.zip'
+          git archive --format=zip --prefix='gouveatech-session-v0.1.1/' --output="$archive" v0.1.1
+          sha256sum "$archive" > "$archive.sha256"
+          cat > release-notes.md <<'EOF'
+          ## GouveaTech Session v0.1.1
+
+          Additive stable release of session lifecycle management, with distributed storage backends and stricter concurrency handling.
+
+          - Adds PDO backends for MySQL, PostgreSQL and SQLite, plus an optional Redis backend.
+          - Adds per-session locking, lease expiry and renewal, owner/version fencing, tenant/application namespaces and payload codecs.
+          - Fixes cleanup error preservation and the CSRF token adapter for non-native stores.
+          - Keeps the 0.1.0 public interfaces compatible.
+
+          Requirements: PHP >=8.1 <8.6, `ext-session`, `gouveatech/core`, `gouveatech/security`, PSR HTTP Message 2.x and PSR HTTP Server Middleware 1.x. PDO drivers, Redis, DataLayer, Multitenant and Encryption integrations are optional.
+
+          Install with `composer require gouveatech/session:^0.1.1`. See the README and SECURITY.md for setup and documented concurrency and storage limits.
+          EOF
+
+      - name: Publish the GitHub Release with the repository token
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view v0.1.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo 'Release v0.1.1 already exists; refusing to replace it.' >&2
+            exit 1
+          fi
+          gh release create v0.1.1 gouveatech-session-v0.1.1.zip gouveatech-session-v0.1.1.zip.sha256 \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title 'GouveaTech Session v0.1.1' --notes-file release-notes.md

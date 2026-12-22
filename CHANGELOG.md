@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.1.1] - Unreleased (candidate)
+## [0.1.1] - 2026-12-22
 
 Additive release: every public contract of 0.1.0 is unchanged.
 

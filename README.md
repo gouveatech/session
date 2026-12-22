@@ -11,12 +11,12 @@ Secure PHP session lifecycle management for the GouveaTech Framework.
 - Core scoped services and a PSR-15 middleware for the GouveaTech HTTP pipeline.
 - MIT license.
 
-Version `0.1.1` (candidate) adds distributed storage to the `0.1.0` public release without breaking its contracts. See [Migration from 0.1.0](#migration-from-010).
+Version `0.1.1` adds distributed storage to the `0.1.0` public release without breaking its contracts. See [Migration from 0.1.0](#migration-from-010).
 
 ## Installation
 
 ```sh
-composer require gouveatech/session:^0.1.0 gouveatech/http:^0.1.0
+composer require gouveatech/session:^0.1.1 gouveatech/http:^0.1.0
 ```
 
 The package requires PHP `>=8.1 <8.6` and `ext-session`. It reuses `gouveatech/core` for provider and request-scope lifecycles and `gouveatech/security` for validated cookie options. It does not implement authentication, login/logout policy, user persistence, or authorization.
