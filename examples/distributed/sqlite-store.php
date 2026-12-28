@@ -16,6 +16,7 @@ use GouveaTech\Encryption\EncryptionKey;
 use GouveaTech\Encryption\KeyId;
 use GouveaTech\Encryption\Keyring;
 use GouveaTech\Session\Config\SessionConfiguration;
+use GouveaTech\Session\Contract\MillisecondClockInterface;
 use GouveaTech\Session\Exception\SessionConflictException;
 use GouveaTech\Session\SessionManager;
 use GouveaTech\Session\Storage\Backend\PdoSessionBackend;
@@ -93,12 +94,29 @@ $run = static function (string $path): void {
     $raw = is_string($raw) ? $raw : '';
     echo 'payload encrypted at rest: ', $codec === null ? 'skipped (gouveatech/encryption not installed)' : (str_starts_with((string) base64_decode($raw, true), 'gte1:') ? 'yes' : 'no'), PHP_EOL;
 
-    $slow = new DistributedSessionStore($backend, new SessionNamespace('example-app', 'acme'), new DistributedSessionOptions(lockTtlMilliseconds: 100, lockWaitMilliseconds: 0), $codec);
+    // Advance the lease clock directly so the stale-writer example does not depend on runner speed.
+    $leaseClock = new class ((int) floor(microtime(true) * 1000)) implements MillisecondClockInterface {
+        public function __construct(public int $milliseconds)
+        {
+        }
+
+        public function nowMilliseconds(): int
+        {
+            return $this->milliseconds;
+        }
+
+        public function advance(int $milliseconds): void
+        {
+            $this->milliseconds += $milliseconds;
+        }
+    };
+    $leaseOptions = new DistributedSessionOptions(lockTtlMilliseconds: 100, lockWaitMilliseconds: 0);
+    $slow = new DistributedSessionStore($backend, new SessionNamespace('example-app', 'acme'), $leaseOptions, $codec, $leaseClock);
     $slow->start($configuration, $userId);
     $slow->set('user', 'stale-writer');
-    usleep(150_000);
-    $fast = $session('acme');
-    $fast->start($userId);
+    $leaseClock->advance(101);
+    $fast = new DistributedSessionStore($backend, new SessionNamespace('example-app', 'acme'), $leaseOptions, $codec, $leaseClock);
+    $fast->start($configuration, $userId);
     $fast->set('seen', true);
     $fast->close();
     try {
