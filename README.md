@@ -14,7 +14,7 @@ Secure PHP session lifecycle management for the GouveaTech Framework.
   and SaaS integrations are permitted; independent resale of the library or a
   substantially equivalent derivative is restricted.
 
-Version `0.2.0` changes the license terms only; the published `0.1.1` release remains under its original MIT terms. Runtime code, public APIs, and dependency requirements are unchanged. See [Migration from 0.1.0](#migration-from-010) for the earlier feature release.
+Version `0.2.1` is the current source-available release; `0.2.0` introduced the new terms, and the published `0.1.1` release remains under its original MIT terms. Runtime code and public APIs are unchanged. The development consumer check targets DataLayer `^0.3.0`. See [Migration from 0.1.0](#migration-from-010) for the earlier feature release.
 
 ## Installation
 

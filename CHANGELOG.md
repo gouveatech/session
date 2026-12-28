@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1] - 2026-12-28
+
+Corrects the GitHub Release checksum asset to use the portable archive filename,
+so `sha256sum -c` works after downloading the ZIP and checksum together. The
+development consumer check now tests the public DataLayer `^0.3.0` release.
+Runtime code, public APIs and runtime dependencies are unchanged.
+
 ## [0.2.0] - 2026-12-28
 
 License-only release. Applies the MIT License, Commons Clause 1.0 and the

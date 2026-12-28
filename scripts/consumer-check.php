@@ -13,7 +13,7 @@ require __DIR__ . '/support.php';
 
 $root = dirname(__DIR__);
 [$work, $app] = installConsumer($root, 'consumer', [
-    'gouveatech/datalayer' => '^0.2.0',
+    'gouveatech/datalayer' => '^0.3.0',
     'gouveatech/encryption' => '^0.1.0',
     'gouveatech/http' => '^0.1.0',
     'gouveatech/multitenant' => '^0.1.0',

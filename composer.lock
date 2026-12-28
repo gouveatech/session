@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "b578888b3ad510b1a998beefaaa22b23",
+    "content-hash": "2019cd3a2bc45c7883f784db62484bc1",
     "packages": [
         {
             "name": "gouveatech/core",
@@ -525,16 +525,16 @@
         },
         {
             "name": "gouveatech/datalayer",
-            "version": "v0.2.0",
+            "version": "v0.3.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/gouveatech/datalayer.git",
-                "reference": "32162e3e808d249f09ada1f1ca658eb6b0fcc5d5"
+                "reference": "f7f2a88cfed4e5f19a027fb9f14d7b01de39f993"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/gouveatech/datalayer/zipball/32162e3e808d249f09ada1f1ca658eb6b0fcc5d5",
-                "reference": "32162e3e808d249f09ada1f1ca658eb6b0fcc5d5",
+                "url": "https://api.github.com/repos/gouveatech/datalayer/zipball/f7f2a88cfed4e5f19a027fb9f14d7b01de39f993",
+                "reference": "f7f2a88cfed4e5f19a027fb9f14d7b01de39f993",
                 "shasum": ""
             },
             "require": {
@@ -548,7 +548,7 @@
             "type": "library",
             "extra": {
                 "branch-alias": {
-                    "dev-main": "0.2.x-dev"
+                    "dev-main": "0.3.x-dev"
                 }
             },
             "autoload": {
@@ -558,14 +558,14 @@
             },
             "notification-url": "https://packagist.org/downloads/",
             "license": [
-                "MIT"
+                "(MIT AND LicenseRef-GouveaTech-Source-Available-1.0)"
             ],
             "description": "A small, framework-independent PDO data access layer for PHP.",
             "support": {
                 "issues": "https://github.com/gouveatech/datalayer/issues",
-                "source": "https://github.com/gouveatech/datalayer/tree/v0.2.0"
+                "source": "https://github.com/gouveatech/datalayer/tree/v0.3.0"
             },
-            "time": "2026-12-21T20:35:10+00:00"
+            "time": "2026-12-28T04:00:55+00:00"
         },
         {
             "name": "gouveatech/encryption",
