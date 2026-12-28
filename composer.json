@@ -2,7 +2,7 @@
   "name": "gouveatech/session",
   "description": "Secure PHP session lifecycle management with native, Redis and PDO (MySQL, PostgreSQL, SQLite) storage for the GouveaTech Framework.",
   "type": "library",
-  "license": "MIT",
+  "license": "(MIT AND LicenseRef-GouveaTech-Source-Available-1.0)",
   "keywords": [
     "session",
     "security",

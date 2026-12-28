@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.0] - 2026-12-28
+
+License-only release. Applies the MIT License, Commons Clause 1.0 and the
+GouveaTech Commercial Integration and Attribution Addendum 1.0. The combined
+terms are source-available and permit integration into commercial applications
+and SaaS while restricting independent resale of the library or a substantially
+equivalent derivative. Runtime code, public APIs and dependencies are
+unchanged. The published `0.1.1` release remains under its original MIT terms.
+
 ## [0.1.1] - 2026-12-22
 
 Additive release: every public contract of 0.1.0 is unchanged.

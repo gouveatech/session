@@ -101,13 +101,13 @@ function installConsumer(string $root, string $label, array $extra): array
         'repositories' => [
             ['type' => 'package', 'package' => [
                 'name' => $metadata['name'],
-                'version' => '0.1.1',
+                'version' => '0.2.0',
                 'dist' => ['type' => 'zip', 'url' => $zip],
                 'require' => $metadata['require'],
                 'autoload' => $metadata['autoload'],
             ]],
         ],
-        'require' => [$metadata['name'] => '0.1.1'] + $extra,
+        'require' => [$metadata['name'] => '0.2.0'] + $extra,
         'minimum-stability' => 'stable',
         'prefer-stable' => true,
         'config' => ['allow-plugins' => false],
