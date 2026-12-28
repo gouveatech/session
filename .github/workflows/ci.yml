@@ -11,7 +11,9 @@ permissions:
   contents: read
 
 env:
-  COMPOSER_ROOT_VERSION: 0.2.0
+  # Legacy Authentication 0.1.1 requires Session ^0.1.0. This release changes
+  # only licensing; the v0.2.0 public consumer job separately installs the candidate.
+  COMPOSER_ROOT_VERSION: 0.1.1
 
 jobs:
   quality:
